@@ -1,0 +1,115 @@
+# subtexture-ui
+
+One window onto subtexture: **Pan** (images), **ravel** (a soul's memory) and
+**git-lex** (a soul's repo), each in its own section, switched from the top
+right.
+
+Each section talks to one daemon and nothing else:
+
+| Section | Daemon | Default address |
+|---|---|---|
+| Pan | `pand` | `http://127.0.0.1:7401` |
+| ravel | `raveld` | `http://127.0.0.1:7881` |
+| git-lex | `gitlexd` | `http://127.0.0.1:7880` |
+
+A section whose daemon is not running is shown switched off, with the
+address it tried, and switches itself on when the daemon answers. So with
+only Pan installed, this is a Pan app.
+
+## Run
+
+```bash
+cd web && npm install && npm run build && cd ..
+cargo run --release
+```
+
+It listens on `http://127.0.0.1:8880` and opens a browser tab.
+
+| Flag | Default | |
+|---|---|---|
+| `--port <n>` | `8880` | Where subtexture-ui listens. Fails if the port is taken. |
+| `--pand <url>` | `http://127.0.0.1:7401` | |
+| `--raveld <url>` | `http://127.0.0.1:7881` | |
+| `--gitlexd <url>` | `http://127.0.0.1:7880` | |
+| `--data <dir>` | `~/.subtexture-ui` | Caches, and ratings waiting to be saved to Pan. |
+| `--no-open` | | Do not open a browser tab. |
+| `--web <dir>` | `./web/dist` | The built page, read on every request. |
+
+For page work, run `npm run dev` in `web/` as well: Vite serves the page on
+`http://localhost:5180` and forwards `/api` to 8880.
+
+## The rules
+
+These hold for every change.
+
+1. **A section talks only to its own daemon, and only over HTTP.** No
+   section reads a repo, a store or a file on disk, and none runs git.
+2. **A section never uses another section's code.** Both halves are
+   checked: `build.rs` refuses a Rust build where `src/pan`, `src/ravel` or
+   `src/gitlex` reaches anything in the crate but `crate::shared`, and
+   `web/scripts/check-sections.mjs` (run by `npm run build`) refuses a page
+   where `web/src/sections/<x>` imports from outside its folder, `src/shared`
+   or a package `package.json` declares.
+3. **API calls only.** Every feature is made of calls to a daemon. Caching
+   what a daemon returned is fine; downloading a store's embeddings in bulk,
+   or an offline build step, is not. If a feature needs something a daemon
+   does not offer, the daemon gets it; the page does not work around it.
+4. **Keys and the address bar belong to the section on screen.** The address
+   reads `#<section>/…`, so any view can be sent as a link.
+
+## Pan
+
+The Pan section is a fast viewer and rater for a Pan store: a grid, a full
+size view with a filmstrip, sets by day, a filter, and ratings and flags from
+the keyboard. Ratings and flags are saved to Pan, which also writes them into
+each image's own metadata; a mark is answered at once and saved a moment
+later, and marks made anywhere else show up within a minute.
+
+| Key | Does |
+|---|---|
+| `←` `→` | previous / next image |
+| `↑` `↓` | up / down a row in the grid; previous / next in the full-size view |
+| `Home` `End` `PgUp` `PgDn` | first, last, four rows up or down |
+| `Enter` `Space` | full size, and back |
+| `E` | full size |
+| `G` `Esc` | back to the grid |
+| `R` or `\` | a random image from the set, among those the filter shows; for finding older work that browsing newest-first never reaches |
+| `Shift` + `R` or `\` | back to the image you were on before the last random jump; press again to keep going back |
+| `1`–`5` | stars |
+| `0` | no stars |
+| `P` | pick (white flag) |
+| `X` | reject (black flag) |
+| `U` | no flag |
+| `,` (`<`) | flag one step toward pick: reject becomes no flag, no flag becomes pick |
+| `.` (`>`) | flag one step toward reject: pick becomes no flag, no flag becomes reject |
+| `Shift` + `↑` | one star more; an unrated image gets 4, as 3 is average. Stops at 5 |
+| `Shift` + `↓` | one star less; an unrated image gets 3, average. Stops at 1; `0` clears |
+| `Shift` + any mark | mark, then move to the next image |
+| `=` `-` | bigger / smaller thumbnails |
+| `Tab` | hide / show both side panels |
+| `Shift` + `Tab` | hide / show every panel, filmstrip included |
+
+## ravel
+
+Every soul raveld holds, with its memory drawn as a timeline: single
+memories along the bottom, each row above summarising windows twice as long.
+Click anything to read it; `Esc` clears the selection. The coloured overlay
+is what the soul wakes up with.
+
+## git-lex
+
+Every repo gitlexd holds, grouped by kit, newest commit first, with a sync
+button where gitlexd says the graph needs one. Each repo is drawn as a
+spiral of its documents, from the first commit at the centre to now at the
+rim.
+
+Three things git-lex-ui read from disk, which gitlexd does not serve yet,
+are missing until it does:
+
+- **The spiral.** It dates each document by the commits that touched it.
+  Until gitlexd serves each commit's changed files, a repo shows why it
+  cannot be drawn.
+- **A document's text** in the right panel.
+- **How far a graph is behind its repo.** Until gitlexd reports the repo's
+  HEAD, the list says which commit each graph is built to, not whether that
+  is the newest.
