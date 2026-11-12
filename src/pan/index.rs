@@ -23,7 +23,11 @@ pub struct Index {
     pub built: String,
     /// Images in time order, oldest first.
     pub ids: Vec<String>,
-    /// Unix seconds of `pan:mediaCreatedDate`.
+    /// Unix seconds of when the image was made: `pan:mediaCreatedDate` (a
+    /// capture or render time) where the file carried one, else
+    /// `pan:createdDate` (when the Pan record was made, which every image has
+    /// from ingest). The media date is preferred, never required: an image
+    /// without one must still be listed (goodlux, 2026-11-12).
     pub t: Vec<i64>,
     pub rating: Vec<u8>,
     pub flag: Vec<i8>,
@@ -47,7 +51,10 @@ pub struct SetInfo {
 impl Index {
     /// Ask pand for the three things the listing needs, all at once.
     pub async fn build(pand: &Pand, store: &str) -> Result<Index, String> {
-        let dates = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:mediaCreatedDate ?d }}");
+        // Two plain queries joined here, not one OPTIONAL in SPARQL: on lUX
+        // the OPTIONAL took 15 s, each of these about 2 s.
+        let dates = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:createdDate ?d }}");
+        let media = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:mediaCreatedDate ?d }}");
         let sets = format!(
             "PREFIX pan: <{PAN}> SELECT ?m ?s WHERE {{ ?m pan:relatedToId ?s . \
              FILTER(STRSTARTS(STR(?s), \"{SET_PREFIX}\")) }}"
@@ -56,31 +63,41 @@ impl Index {
             "PREFIX pan: <{PAN}> SELECT ?m ?r ?p ?x WHERE {{ \
              {{ ?m pan:rating ?r }} UNION {{ ?m pan:isPicked ?p }} UNION {{ ?m pan:isRejected ?x }} }}"
         );
-        let (dates, sets, marks) = tokio::join!(
+        let (dates, media, sets, marks) = tokio::join!(
             pand.select(store, &["m", "d"], &dates),
+            pand.select(store, &["m", "d"], &media),
             pand.select(store, &["m", "s"], &sets),
             pand.select(store, &["m", "r", "p", "x"], &marks),
         );
         let built = chrono::Utc::now().to_rfc3339();
-        Ok(Index::assemble(store, built, dates?, sets?, marks?))
+        Ok(Index::assemble(store, built, dates?, media?, sets?, marks?))
     }
 
     pub fn assemble(
         store: &str,
         built: String,
         dates: Vec<super::pand::Row>,
+        media: Vec<super::pand::Row>,
         sets: Vec<super::pand::Row>,
         marks: Vec<super::pand::Row>,
     ) -> Index {
         let local = |iri: &str, prefix: &str| iri.strip_prefix(prefix).map(String::from);
+        let parse = |d: &str| chrono::DateTime::parse_from_rfc3339(d).ok().map(|t| t.timestamp());
+        let mut made: HashMap<String, i64> = HashMap::with_capacity(media.len());
+        for r in media {
+            let (Some(m), Some(d)) = (&r[0], &r[1]) else { continue };
+            if let (Some(id), Some(t)) = (local(m, IMAGE_PREFIX), parse(d)) {
+                made.insert(id, t);
+            }
+        }
         let mut rows: Vec<(i64, String)> = Vec::with_capacity(dates.len());
         let mut undated = 0;
         for r in dates {
             let (Some(m), Some(d)) = (&r[0], &r[1]) else { continue };
             let Some(id) = local(m, IMAGE_PREFIX) else { continue };
-            match chrono::DateTime::parse_from_rfc3339(d) {
-                Ok(t) => rows.push((t.timestamp(), id)),
-                Err(_) => undated += 1,
+            match made.get(&id).copied().or_else(|| parse(d)) {
+                Some(t) => rows.push((t, id)),
+                None => undated += 1,
             }
         }
         // Time order; the id breaks ties so two builds of the same store
@@ -202,7 +219,7 @@ mod tests {
             row(&[Some(&c), None, Some("true"), None]),
             row(&[Some(&c), None, None, Some("true")]),
         ];
-        let ix = Index::assemble("s", "now".into(), dates, sets, marks);
+        let ix = Index::assemble("s", "now".into(), dates, vec![], sets, marks);
         assert_eq!(ix.ids, ["a", "b", "c"]);
         assert_eq!(ix.undated, 1);
         assert_eq!(ix.rating, [4, 0, 0]);
@@ -216,5 +233,25 @@ mod tests {
         assert_eq!(ids(ix.sets_of("c")), ["one"]);
         assert_eq!(ids(ix.sets_of("b")), ["two"]);
         assert!(ix.sets_of("ghost").is_empty());
+    }
+
+    #[test]
+    fn media_date_orders_but_is_never_required() {
+        // a and b were made long before Pan saw them; c has no media date
+        // at all and must still be listed, at its record date.
+        let (a, b, c) = (img("a"), img("b"), img("c"));
+        let dates = vec![
+            row(&[Some(&a), Some("2026-09-24T18:00:00-07:00")]),
+            row(&[Some(&b), Some("2026-09-24T18:00:00-07:00")]),
+            row(&[Some(&c), Some("2026-06-01T10:00:00-07:00")]),
+        ];
+        let media = vec![
+            row(&[Some(&b), Some("2026-05-01T10:00:00-07:00")]),
+            row(&[Some(&a), Some("2026-07-01T10:00:00-07:00")]),
+            row(&[Some(&img("ghost")), Some("2026-01-01T10:00:00-07:00")]),
+        ];
+        let ix = Index::assemble("s", "now".into(), dates, media, vec![], vec![]);
+        assert_eq!(ix.ids, ["b", "c", "a"]);
+        assert_eq!(ix.undated, 0);
     }
 }
