@@ -9,12 +9,14 @@
 mod index;
 mod pand;
 mod queue;
+mod videos;
 
 use crate::shared::{Health, err};
 use axum::{
     Json, Router,
+    body::Body,
     extract::{Path as AxPath, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -91,6 +93,7 @@ pub fn router(state: Arc<PanState>) -> Router {
         .route("/stores/{store}/marks", post(api_marks))
         .route("/stores/{store}/rebuild", post(api_rebuild))
         .route("/stores/{store}/sets-of/{id}", get(api_sets_of))
+        .route("/stores/{store}/videos", get(api_videos))
         .route("/thumb/{id}", get(api_thumb))
         .route("/media/{id}", get(api_media))
         .route("/facts/{id}", get(api_facts))
@@ -511,11 +514,38 @@ async fn api_thumb(State(s): S, AxPath(id): AxPath<String>) -> Response {
     pass_bytes(&s, format!("/media/{id}/thumbnail")).await
 }
 
-async fn api_media(State(s): S, AxPath(id): AxPath<String>) -> Response {
+/// The full file, streamed. Images and videos alike: a video needs the
+/// browser's Range requests answered (Safari will not play one otherwise),
+/// and nothing here should hold megabytes in memory to pass them on.
+async fn api_media(State(s): S, AxPath(id): AxPath<String>, headers: HeaderMap) -> Response {
     if let Err(r) = check(&id) {
         return r;
     }
-    pass_bytes(&s, format!("/media/{id}")).await
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    match s.pand.stream(&format!("/media/{id}"), range).await {
+        Ok(r) => {
+            let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::OK);
+            let mut out = Response::builder().status(status);
+            for h in ["content-type", "content-length", "content-range", "accept-ranges"] {
+                if let Some(v) = r.headers().get(h) {
+                    out = out.header(h, v.as_bytes());
+                }
+            }
+            out = out.header(header::CACHE_CONTROL, "private, max-age=31536000, immutable");
+            out.body(Body::from_stream(r.bytes_stream())).unwrap_or_else(|e| err(StatusCode::BAD_GATEWAY, e.to_string()))
+        }
+        Err((code, msg)) => err(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY), msg),
+    }
+}
+
+async fn api_videos(State(s): S, AxPath(store): AxPath<String>) -> Response {
+    if let Err(r) = check(&store) {
+        return r;
+    }
+    match videos::list(&s.pand, &store).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err(StatusCode::BAD_GATEWAY, e),
+    }
 }
 
 async fn api_facts(State(s): S, AxPath(id): AxPath<String>) -> Response {

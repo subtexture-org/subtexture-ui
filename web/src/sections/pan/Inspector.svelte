@@ -146,7 +146,7 @@
       {:else}
         <ul class="sets">
           <li>
-            <button class:on={set === null} onclick={() => onset(null)}>everything, newest first</button>
+            <button class:on={set === null} onclick={() => onset(null)}>All photos</button>
           </li>
           {#each sets as s (s.id)}
             <li>

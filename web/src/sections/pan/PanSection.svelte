@@ -9,10 +9,13 @@
   import MarkToast from './MarkToast.svelte'
   import Inspector from './Inspector.svelte'
   import Filmstrip from './Filmstrip.svelte'
+  import VideoGrid from './VideoGrid.svelte'
+  import VideoPlayer from './VideoPlayer.svelte'
+  import VideoInfo from './VideoInfo.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, mark } from './api'
-  import type { Store, IndexState, Images, Health } from './api'
+  import { getStores, getIndex, getImages, getHealth, getVideos, mark } from './api'
+  import type { Store, IndexState, Images, Health, Videos } from './api'
   import { count } from './format'
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
   import type { SectionProps } from '../../shared/sections'
@@ -25,6 +28,20 @@
   let current = $state<Store | null>(null)
   let index = $state<IndexState | null>(null)
   let set = $state<string | null>(null)
+
+  // Videos sit beside photos, not among them: their own list, sets and
+  // viewer (goodlux, 2026-11-12). A store holds tens, so they are asked of
+  // pand whole and fresh, with no index.
+  let kind = $state<'photos' | 'videos'>('photos')
+  let videos = $state<Videos | null>(null)
+  let videosError = $state<string | null>(null)
+  let vset = $state<string | null>(null)
+  let vcursor = $state(0)
+  let playing = $state(false)
+  let vcols = $state(1)
+  const vlist = $derived(videos ? (vset ? videos.videos.filter((v) => v.sets.includes(vset!)) : videos.videos) : [])
+  const vhere = $derived(vlist[vcursor] ?? null)
+  const vsetInfo = $derived(vset ? videos?.sets.find((x) => x.id === vset) ?? null : null)
   // Raw, not deep: 200,000-long columns would cost a proxy per element. A
   // mark replaces the column it changes, which is what tells the page.
   // `loaded` is the whole set; `images` is what the filter lets through,
@@ -57,7 +74,7 @@
     const anyOpen = panels.left || panels.right || (all && panels.film)
     setPanels(all ? { left: !anyOpen, right: !anyOpen, film: !anyOpen } : { left: !anyOpen, right: !anyOpen })
   }
-  const filmShown = $derived(panels.film && mode === 'loupe')
+  const filmShown = $derived(panels.film && mode === 'loupe' && kind === 'photos')
   let dir = $state(1)
   let cols = $state(1)
   let size = $state(readSize())
@@ -79,10 +96,13 @@
 
   // The address bar carries store, set and image, so a view can be sent to
   // someone or come back after a reload: #<store>/<set>/<image>, with an
-  // empty set for "everything".
+  // empty set for All photos. Videos are #<store>/@videos[:<set>]/<video>;
+  // no image set id starts with @.
+  const VIDEOS = '@videos'
   function writeHash() {
     if (!current) return
-    writeAddress('pan', [current.id, set ?? '', images?.ids[cursor] ?? ''])
+    if (kind === 'videos') writeAddress('pan', [current.id, vset ? `${VIDEOS}:${vset}` : VIDEOS, vhere?.id ?? ''])
+    else writeAddress('pan', [current.id, set ?? '', images?.ids[cursor] ?? ''])
   }
   function readHash(): [string | null, string | null, string | null] {
     const [s, t, i] = readAddress('pan')
@@ -96,11 +116,73 @@
     index = null
     loaded = null
     imagesError = null
+    videos = null
+    videosError = null
+    playing = false
+    let wantVideo: string | null = null
+    if (wantSet === VIDEOS || wantSet?.startsWith(`${VIDEOS}:`)) {
+      kind = 'videos'
+      vset = wantSet.slice(VIDEOS.length + 1) || null
+      wantVideo = wantId
+      wantSet = null
+      wantId = null
+    } else {
+      kind = 'photos'
+      vset = null
+    }
     set = wantSet
     cursor = 0
+    vcursor = 0
     mode = 'grid'
+    loadVideos(s.id, wantVideo)
     writeHash()
     await pollIndex(s.id, wantId)
+  }
+
+  /** Ask pand for the store's videos; keep the cursor on keepId. */
+  async function loadVideos(store: string, keepId: string | null = vhere?.id ?? null) {
+    try {
+      const v = await getVideos(store)
+      if (current?.id !== store) return
+      videos = v
+      videosError = null
+      if (vset && !v.sets.some((x) => x.id === vset)) vset = null
+      const k = keepId ? vlist.findIndex((x) => x.id === keepId) : -1
+      vcursor = k >= 0 ? k : Math.min(vcursor, Math.max(0, vlist.length - 1))
+      if (kind === 'videos') writeHash()
+    } catch (e) {
+      if (current?.id === store) videosError = (e as Error).message
+    }
+  }
+
+  function openVideos(s: string | null) {
+    const keep = vhere?.id ?? null
+    kind = 'videos'
+    vset = s
+    playing = false
+    const k = keep ? vlist.findIndex((x) => x.id === keep) : -1
+    vcursor = k >= 0 ? k : 0
+    writeHash()
+  }
+
+  function vmove(to: number) {
+    if (!vlist.length) return
+    vcursor = Math.max(0, Math.min(vlist.length - 1, to))
+    writeHash()
+  }
+
+  /** From a clip to the still it was made from, in All photos. */
+  function openStill(id: string) {
+    kind = 'photos'
+    playing = false
+    mode = 'loupe'
+    if (set === null && images?.ids.includes(id)) {
+      place(id, null)
+      return
+    }
+    set = null
+    loaded = null
+    loadImages(id)
   }
 
   /** Ask until the store's index is ready, then keep asking, more slowly,
@@ -117,6 +199,7 @@
         await loadImages(wantId ?? images?.ids[cursor] ?? null)
       }
       next = ix.ready && !ix.building ? 30000 : 1500
+      if (next === 30000) loadVideos(store)
     } catch (e) {
       if (current?.id === store) index = { store, ready: false, building: false, error: (e as Error).message }
       next = 5000
@@ -183,6 +266,10 @@
    *  holds it (as "everything" always does), or on the set's image nearest
    *  to it in time. The view, grid or full size, stays as it was. */
   function openSet(s: string | null) {
+    if (kind === 'videos') {
+      kind = 'photos'
+      playing = false
+    }
     const keepId = images?.ids[cursor] ?? null
     const keepT = images?.t[cursor] ?? null
     set = s
@@ -309,6 +396,24 @@
       togglePanels(e.shiftKey)
       return
     }
+    if (kind === 'videos') {
+      // A playing clip keeps Space and the arrows for its own controls.
+      if (playing && t?.tagName === 'VIDEO' && e.key !== 'Escape') return
+      let done = true
+      if (e.key === 'ArrowRight') vmove(vcursor + 1)
+      else if (e.key === 'ArrowLeft') vmove(vcursor - 1)
+      else if (e.key === 'ArrowDown') vmove(vcursor + (playing ? 1 : vcols))
+      else if (e.key === 'ArrowUp') vmove(vcursor - (playing ? 1 : vcols))
+      else if (e.key === 'Home') vmove(0)
+      else if (e.key === 'End') vmove(Infinity)
+      else if (e.key === 'Enter' || e.key === ' ') playing = !playing
+      else if (e.key === 'Escape' || e.code === 'KeyG') playing = false
+      else if (e.key === '=' || e.key === '+') setSize(size + 40)
+      else if (e.key === '-' || e.key === '_') setSize(size - 40)
+      else done = false
+      if (done) e.preventDefault()
+      return
+    }
     const adv = e.shiftKey
     const digit = e.code.match(/^(?:Digit|Numpad)([0-5])$/)
     let handled = true
@@ -390,15 +495,21 @@
   class:no-left={!panels.left}
   class:no-right={!panels.right}
   class:no-film={!filmShown}
-  class:film-edge={mode === 'loupe'}
+  class:film-edge={mode === 'loupe' && kind === 'photos'}
 >
   <header class="top">
     <span class="brand">pan</span>
     {#if current}
       <span class="storename">{current.name}</span>
-      <span class="setname" title={set ?? ''}>{set ?? 'everything, newest first'}</span>
+      {#if kind === 'videos'}
+        <span class="setname" title={vsetInfo?.description ?? ''}>{vsetInfo ? (vsetInfo.description ?? vsetInfo.id) : 'All videos'}</span>
+      {:else}
+        <span class="setname" title={set ?? ''}>{set ?? 'All photos'}</span>
+      {/if}
     {/if}
-    {#if images}
+    {#if kind === 'videos'}
+      <span class="meta">{count(vlist.length ? vcursor + 1 : 0)} / {count(vlist.length)} videos</span>
+    {:else if images}
       <span class="meta">
         {count(images.ids.length ? cursor + 1 : 0)} / {count(images.ids.length)}
         {#if images.src && loaded}(filtered from {count(loaded.ids.length)}){/if}
@@ -427,15 +538,27 @@
       {panels.left ? '◂' : '▸'}
     </button>
     <div class="left">
-      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} />
+      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={openVideos} />
     </div>
 
     <main>
-      {#if loaded}
+      {#if loaded && kind === 'photos'}
         <FilterBar {filter} shown={images?.ids.length ?? 0} total={loaded.ids.length} onchange={setFilter} />
       {/if}
       <div class="stage">
-      {#if storesError}
+      {#if kind === 'videos'}
+        {#if videosError}
+          <p class="state warn">{videosError}</p>
+        {:else if !videos}
+          <p class="state">asking pand for videos…</p>
+        {:else if !vlist.length}
+          <p class="state">{vset ? 'no videos in this set' : 'no videos in this store'}</p>
+        {:else if playing && vhere}
+          <VideoPlayer video={vhere} onclose={() => (playing = false)} />
+        {:else}
+          <VideoGrid videos={vlist} cursor={vcursor} {size} bind:cols={vcols} onpick={vmove} onopen={(i) => (vmove(i), (playing = true))} />
+        {/if}
+      {:else if storesError}
         <p class="state warn">Could not list stores: {storesError}</p>
       {:else if imagesError}
         <p class="state warn">{imagesError}</p>
@@ -455,13 +578,17 @@
     </main>
 
     <div class="right">
-      <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet} />
+      {#if kind === 'videos'}
+        <VideoInfo video={vhere} sets={videos?.sets ?? []} {vset} onvset={openVideos} onstill={openStill} />
+      {:else}
+        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet} />
+      {/if}
     </div>
     <button class="edge edge-right" onclick={() => setPanels({ right: !panels.right })} title="{panels.right ? 'hide' : 'show'} the right panel (Tab: both sides)">
       {panels.right ? '▸' : '◂'}
     </button>
 
-    {#if mode === 'loupe'}
+    {#if mode === 'loupe' && kind === 'photos'}
       <div class="film">
         {#if filmShown && images}<Filmstrip {images} {cursor} onpick={move} />{/if}
       </div>

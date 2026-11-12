@@ -92,3 +92,34 @@ export function mark(store: string, ids: string[], m: { rating?: number; flag?: 
 
 export const thumbUrl = (id: string) => `/api/pan/thumb/${id}`
 export const mediaUrl = (id: string) => `/api/pan/media/${id}`
+
+/** One video, as the Pan section lists it. Times are Unix seconds. */
+export interface Video {
+  id: string
+  /** When it was made: the media date if the file carried one, else when Pan's record was made. */
+  t: number
+  duration: number | null
+  width: number | null
+  height: number | null
+  /** Video sets holding it. */
+  sets: string[]
+  /** Images it is linked to; for an image-to-video clip, its start still. */
+  stills: string[]
+}
+
+export interface VideoSet {
+  id: string
+  description: string | null
+  count: number
+  last: number
+}
+
+export interface Videos {
+  store: string
+  /** Newest first. */
+  videos: Video[]
+  /** Newest first. */
+  sets: VideoSet[]
+}
+
+export const getVideos = (store: string) => json<Videos>(`/api/pan/stores/${store}/videos`)

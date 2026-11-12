@@ -89,6 +89,20 @@ later, and marks made anywhere else show up within a minute.
 | `Tab` | hide / show both side panels |
 | `Shift` + `Tab` | hide / show every panel, filmstrip included |
 
+### Videos
+
+Videos sit beside photos, not among them: the left rail has **All photos**
+with the image sets, and **All videos** with the video sets. A clip shows as
+its still and its length, moves when the mouse is over it, and plays with
+`Enter` or a double click. The right panel says where it sits in Pan: its
+video sets, and the still it was made from, which opens in All photos. That
+is all on purpose: this section is for finding and placing a clip. Watching
+in full screen, playlists and ordering belong to a video app of its own.
+Videos take no stars or flags here yet.
+
+The address of a video is `#pan/<store>/@videos/<video>`, or
+`#pan/<store>/@videos:<set>/<video>` inside a video set.
+
 ## ravel
 
 Every soul raveld holds, with its memory drawn as a timeline: single

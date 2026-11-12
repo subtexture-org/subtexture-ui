@@ -71,6 +71,23 @@ impl Pand {
         Ok((b.to_vec(), ct))
     }
 
+    /// A media file as pand sends it, not read into memory: a video is
+    /// megabytes, and a browser plays it by asking for pieces. The browser's
+    /// Range header goes to pand as it came, so pand's 206 and Content-Range
+    /// come back as pand wrote them.
+    pub async fn stream(&self, path: &str, range: Option<&str>) -> Result<reqwest::Response, (u16, String)> {
+        let mut req = self.http.get(format!("{}{path}", self.base));
+        if let Some(r) = range {
+            req = req.header(reqwest::header::RANGE, r);
+        }
+        let r = req.send().await.map_err(|e| (502, self.down(e)))?;
+        let status = r.status();
+        if !status.is_success() {
+            return Err((status.as_u16(), r.text().await.unwrap_or_default()));
+        }
+        Ok(r)
+    }
+
     /// A SELECT against one store. A reply with no `results.bindings` is an
     /// error, never an empty answer: "pand could not run it" and "nothing
     /// matched" must not look the same.

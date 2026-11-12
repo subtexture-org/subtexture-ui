@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The left rail: the stores pand holds, and the sets of the one open.
-  // One store at a time; a set is a slice of it, newest set first, folded
-  // into months and days by the date of the set's first image.
-  import type { Store, IndexState, Health, SetInfo } from './api'
+  // The left rail: the stores pand holds, then the open store's photos and
+  // its videos, each with its own sets (goodlux, 2026-11-12: two kinds of
+  // set because they behave differently). Image sets fold into months and
+  // days by the date of their first image; video sets are few, newest first.
+  import type { Store, IndexState, Health, SetInfo, Videos } from './api'
   import { count, day } from './format'
   import Section from './Section.svelte'
 
@@ -14,8 +15,14 @@
     health: Health | null
     onstore: (s: Store) => void
     onset: (set: string | null) => void
+    /** Which kind is open, and the open video set. */
+    kind: 'photos' | 'videos'
+    videos: Videos | null
+    videosError: string | null
+    vset: string | null
+    onvset: (set: string | null) => void
   }
-  let { stores, current, index, set, health, onstore, onset }: Props = $props()
+  let { stores, current, index, set, health, onstore, onset, kind, videos, videosError, vset, onvset }: Props = $props()
 
   let filter = $state('')
   const sets = $derived.by(() => {
@@ -80,7 +87,7 @@
 
 {#snippet setButton(s: SetInfo)}
   <li>
-    <button class="set" class:on={set === s.id} onclick={() => onset(s.id)} title={s.id}>
+    <button class="set" class:on={kind === 'photos' && set === s.id} onclick={() => onset(s.id)} title={s.id}>
       <span class="name">{s.id}</span>
       <span class="sub">{count(s.count)} · {day(s.first)}</span>
     </button>
@@ -102,14 +109,14 @@
   </Section>
 
   {#if current}
-    <Section key="sets" title="sets" aside={index?.sets ? count(index.sets.length) : null} grow>
+    <Section key="sets" title="photos" aside={index?.sets ? `${count(index.sets.length)} sets` : null} grow>
       {#if index?.ready}
         <input type="search" placeholder="filter sets" bind:value={filter} />
         <ul class="setlist" class:tree={!filter}>
           {#if !filter}
             <li>
-              <button class:on={set === null} onclick={() => onset(null)}>
-                <span class="name">everything, newest first</span>
+              <button class:on={kind === 'photos' && set === null} onclick={() => onset(null)}>
+                <span class="name all">All photos</span>
                 <span class="sub">{count(index.count)} · {day(index.first)} → {day(index.last)}</span>
               </button>
             </li>
@@ -150,6 +157,31 @@
         <p class="empty">reading {current.name}'s store from pand…</p>
       {/if}
     </Section>
+
+    <Section key="videos" title="videos" aside={videos ? `${count(videos.sets.length)} sets` : null}>
+      {#if videos}
+        <ul class="setlist">
+          <li>
+            <button class:on={kind === 'videos' && vset === null} onclick={() => onvset(null)}>
+              <span class="name all">All videos</span>
+              <span class="sub">{count(videos.videos.length)}{#if videos.videos.length} · {day(videos.videos.at(-1)?.t)} → {day(videos.videos[0]?.t)}{/if}</span>
+            </button>
+          </li>
+          {#each videos.sets as s (s.id)}
+            <li>
+              <button class="set vset" class:on={kind === 'videos' && vset === s.id} onclick={() => onvset(s.id)} title={s.description ?? s.id}>
+                <span class="desc">{s.description ?? s.id}</span>
+                <span class="sub">{s.id} · {count(s.count)} clips · {day(s.last)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else if videosError}
+        <p class="warn">{videosError}</p>
+      {:else}
+        <p class="empty">asking pand for videos…</p>
+      {/if}
+    </Section>
   {/if}
 
   <footer>
@@ -182,10 +214,13 @@
   }
   .stores li button { flex-direction: row; justify-content: space-between; align-items: baseline; }
   li button:hover:not(:disabled) { background: var(--paper-tint); color: var(--ink); }
-  li button.on { background: var(--ink); color: var(--paper); }
+  li button.on, li button.on:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
   li button.on .sub, li button.on .n { color: var(--paper); }
   .name { font-family: var(--display); font-size: 0.95rem; }
   .setlist .name { font-family: var(--mono); font-size: 0.74rem; overflow-wrap: anywhere; }
+  .setlist .name.all { font-family: var(--display); font-size: 0.9rem; }
+  .desc { font-size: 0.76rem; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .vset { padding-left: 1.6rem !important; }
   .n, .sub { font-size: 0.7rem; color: var(--ink-faint); }
   .setlist { overflow-y: auto; flex: 1; min-height: 0; }
   input {

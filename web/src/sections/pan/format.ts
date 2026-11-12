@@ -56,3 +56,10 @@ export function prefixOf(iri: string): string {
   const host = m[1].split('.').filter((s) => !['www', 'ns'].includes(s))
   return host.length > 1 ? host.at(-2)! : (host[0] ?? ns)
 }
+
+/** A running time: 12.042 → 0:12. */
+export function length(s: number | null | undefined): string {
+  if (s == null) return ''
+  const r = Math.round(s)
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`
+}
