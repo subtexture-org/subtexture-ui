@@ -38,10 +38,10 @@ pub struct VideoSet {
     pub id: String,
     pub description: Option<String>,
     pub count: usize,
-    /// Unix seconds of its oldest and newest clip; for an empty set, when
-    /// the set was made. The rail files a set under the day of `first`, as
-    /// it does an image set.
+    /// Unix seconds of when the set was made (its created_date in pand).
+    /// The rail files a video set under this day (goodlux, 2026-11-13).
     pub first: i64,
+    /// Unix seconds of its newest clip, or `first` when it has none.
     pub last: i64,
 }
 
@@ -135,9 +135,8 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand
     for s in &mut out {
         let ts: Vec<i64> = videos.iter().filter(|v| v.sets.contains(&s.id)).map(|v| v.t).collect();
         s.count = ts.len();
-        if let (Some(&lo), Some(&hi)) = (ts.iter().min(), ts.iter().max()) {
-            s.first = lo;
-            s.last = hi;
+        if let Some(&hi) = ts.iter().max() {
+            s.last = hi.max(s.first);
         }
     }
     out.sort_by(|a, b| b.first.cmp(&a.first).then_with(|| a.id.cmp(&b.id)));
