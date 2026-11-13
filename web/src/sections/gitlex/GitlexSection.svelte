@@ -428,8 +428,8 @@
 
   .err {
     grid-column: 1 / -1;
-    background: #fdf5f5; color: var(--dead);
-    border-bottom: 1px solid #f0d4d4;
+    background: var(--paper-tint); color: var(--dead);
+    border-bottom: 1px solid var(--rule);
     padding: 0.3rem 0.7rem; font-size: 11px;
   }
 </style>

@@ -213,7 +213,7 @@
   }
   .soul .name { font-family: var(--display); font-size: 1rem; }
   .soul:hover:not(:disabled) { background: var(--paper-tint); color: var(--ink); }
-  .soul.on, .soul.on:hover { background: var(--ink); color: var(--paper); }
+  .soul.on, .soul.on:hover { background: var(--sel); color: var(--sel-ink); }
   .soul.on .sub { color: #bbb; }
   .soul:disabled { opacity: 0.55; cursor: default; }
   .sub { font-size: 0.72rem; color: var(--ink-faint); line-height: 1.35; }

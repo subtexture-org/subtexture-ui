@@ -267,10 +267,10 @@
             c.stroke()
           } else {
             const w = Math.max(1, xb - xa - 1)
-            c.fillStyle = isSel ? ink : isHit ? hit : isRel ? '#a9a9a3' : '#e1e1dc'
+            c.fillStyle = isSel ? ink : isHit ? hit : isRel ? faint : tint
             c.fillRect(xa, y + 3, w, rh - 6)
             if (w > 4 && !isSel) {
-              c.strokeStyle = isHit ? hit : '#b5b5b0'
+              c.strokeStyle = isHit ? hit : rule
               c.lineWidth = 1
               c.strokeRect(Math.round(xa) + 0.5, y + 3.5, Math.max(0, Math.round(w) - 1), rh - 7)
             }

@@ -60,6 +60,7 @@ uniform vec2 u_offset;
 uniform float u_scale;
 uniform vec2 u_viewport;
 uniform float u_dpr;
+uniform vec3 u_page;
 out vec3 v_color;
 out float v_alpha;
 out float v_ring;
@@ -82,7 +83,7 @@ void main() {
   // toward the page rather than hiding them is what keeps a filtered view
   // honest: you can still see how much you are not looking at.
   float dim = a_state < 1.5 ? 0.13 : 1.0;
-  v_color = mix(vec3(1.0), a_color, dim);
+  v_color = mix(u_page, a_color, dim);
   v_alpha = a_state < 1.5 ? 0.5 : 1.0;
   v_ring = a_state > 3.5 ? 1.0 : 0.0;
 }`
@@ -92,6 +93,7 @@ precision mediump float;
 in vec3 v_color;
 in float v_alpha;
 in float v_ring;
+uniform vec3 u_ink;
 out vec4 outColor;
 void main() {
   vec2 d = gl_PointCoord - vec2(0.5);
@@ -101,7 +103,7 @@ void main() {
   // The selected node wears a ring rather than just being bigger, so it is
   // findable in a field of thousands of dots that are also big.
   if (v_ring > 0.5 && r > 0.34 && r < 0.46) {
-    outColor = vec4(0.05, 0.05, 0.05, a);
+    outColor = vec4(u_ink, a);
     return;
   }
   outColor = vec4(v_color, a);
@@ -340,7 +342,11 @@ export class GraphRenderer {
 
   draw(view: View, dpr: number, showEdges: boolean) {
     const gl = this.gl
-    gl.clearColor(1, 1, 1, 1)
+    // The page's own colours, read each frame, so the graph follows the
+    // palette in base.css rather than assuming a white page.
+    const page = cssRgb('--paper', [1, 1, 1])
+    const ink = cssRgb('--ink', [0, 0, 0])
+    gl.clearColor(page[0], page[1], page[2], 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -357,13 +363,13 @@ export class GraphRenderer {
     }
 
     if (this.trackCount) {
-      setLine([0, 0, 0, 0.26])
+      setLine([ink[0], ink[1], ink[2], 0.26])
       gl.bindVertexArray(this.vaoTrack)
       gl.drawArrays(gl.LINE_STRIP, 0, this.trackCount)
     }
 
     if (showEdges && this.edgeCount) {
-      setLine([0.1, 0.1, 0.15, 0.13])
+      setLine([ink[0], ink[1], ink[2], 0.13])
       gl.bindVertexArray(this.vaoLines)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeBuf)
       gl.drawElements(gl.LINES, this.edgeCount, gl.UNSIGNED_INT, 0)
@@ -374,6 +380,8 @@ export class GraphRenderer {
     gl.uniform1f(gl.getUniformLocation(this.pointProg, 'u_scale'), view.scale)
     gl.uniform2f(gl.getUniformLocation(this.pointProg, 'u_viewport'), vw, vh)
     gl.uniform1f(gl.getUniformLocation(this.pointProg, 'u_dpr'), dpr)
+    gl.uniform3f(gl.getUniformLocation(this.pointProg, 'u_page'), page[0], page[1], page[2])
+    gl.uniform3f(gl.getUniformLocation(this.pointProg, 'u_ink'), ink[0], ink[1], ink[2])
     gl.bindVertexArray(this.vaoPoints)
     gl.drawArrays(gl.POINTS, 0, this.n)
     gl.bindVertexArray(null)
@@ -452,4 +460,13 @@ export class GraphRenderer {
   centreOn(i: number, view: View): View {
     return { ...view, x: -this.positions[i * 2], y: -this.positions[i * 2 + 1] }
   }
+}
+
+/** A colour token from base.css as 0–1 RGB; the fallback if it cannot be read. */
+function cssRgb(name: string, fallback: [number, number, number]): [number, number, number] {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  const m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (!m) return fallback
+  const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1]
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]
 }

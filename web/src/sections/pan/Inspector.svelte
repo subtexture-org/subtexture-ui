@@ -10,8 +10,9 @@
   // when the image has facts of that kind.
   import type { Facts, Images, SetInfo } from './api'
   import { getFacts, getSetsOf } from './api'
-  import { when, day, count, localName, namespaceOf, prefixOf } from './format'
+  import { when, count, localName, namespaceOf, prefixOf } from './format'
   import Section from './Section.svelte'
+  import Copy from './Copy.svelte'
 
   interface Props {
     store: string | null
@@ -72,13 +73,7 @@
     }
     return null
   }
-  /** Any caption Pan holds, whatever wrote it: `caption`, or a name ending `Caption`. */
-  function pickCaption(f: Facts | null): string | null {
-    const first = pickFact(f, 'caption', 'longCaption', 'shortCaption')
-    if (first || !f) return first
-    for (const [k, v] of Object.entries(f.facts)) if (/Caption$/.test(localName(k)) && v[0]) return v[0]
-    return null
-  }
+
 
   const size = $derived.by(() => {
     const w = pickFact(facts, 'width')
@@ -88,17 +83,31 @@
   const type = $derived(pickFact(facts, 'mediaType'))
   const path = $derived(pickFact(facts, 'mediaPath', 'sourceFile'))
   const added = $derived(pickFact(facts, 'createdDate'))
-  const caption = $derived(pickCaption(facts))
-  const gen = $derived.by(() => {
-    const rows = [
+  // The texts that say what an image is, most useful first (goodlux,
+  // 2026-11-13): what Qwen sees (short, then long caption), what was asked
+  // for (renderRequestInformation), and the prompt the renderer got. A
+  // handwritten pan:description, where one exists, after them.
+  const texts = $derived(
+    (
+      [
+        ['shortCaption', 'short caption'],
+        ['longCaption', 'long caption'],
+        ['renderRequestInformation', 'render request'],
+        ['renderPrompt', 'render prompt'],
+        ['description', 'description'],
+      ] as const
+    )
+      .map(([k, label]) => ({ k, label, v: pickFact(facts, k) }))
+      .filter((t) => t.v) as { k: string; label: string; v: string }[],
+  )
+  const gen = $derived(
+    [
       ['model', pickFact(facts, 'genModel', 'model')],
       ['seed', pickFact(facts, 'seed', 'genSeed')],
       ['steps', pickFact(facts, 'genSteps', 'steps')],
       ['engine', pickFact(facts, 'GenEngine', 'genEngine')],
-    ].filter(([, v]) => v) as [string, string][]
-    return { rows, prompt: pickFact(facts, 'renderPrompt', 'prompt') }
-  })
-  const hasGen = $derived(gen.rows.length > 0 || !!gen.prompt)
+    ].filter(([, v]) => v) as [string, string][],
+  )
   const all = $derived(
     facts
       ? Object.entries(facts.facts)
@@ -116,44 +125,52 @@
     }
     return out
   })
-  let promptOpen = $state(false)
+  // Long texts open per kind of text, and stay open from image to image.
+  let opened = $state<Record<string, boolean>>({})
 </script>
 
 <aside>
   {#if id && images}
-    <Section key="file" title="file">
-      <code class="id">{id}</code>
+    <header class="head">
+      <div class="idline"><code class="id">{id}</code><Copy text={id} /></div>
       <p class="date">{when(images.t[cursor])}</p>
-      <dl>
-        {#if size}<dt>size</dt><dd>{size}</dd>{/if}
-        {#if type}<dt>type</dt><dd>{type}</dd>{/if}
-        {#if added}<dt>added</dt><dd>{added.slice(0, 10)}</dd>{/if}
-        {#if path}<dt>path</dt><dd class="path">{path}</dd>{/if}
-      </dl>
-    </Section>
-
-    <Section key="rating" title="rating">
       <p class="marks">
         <span class="stars">{images.rating[cursor] ? '★'.repeat(images.rating[cursor]) : 'no stars'}</span>
         ·
         <span>{images.flag[cursor] > 0 ? 'picked' : images.flag[cursor] < 0 ? 'rejected' : 'no flag'}</span>
       </p>
-    </Section>
+    </header>
+
+    {#if error}
+      <p class="warn pad">{error}</p>
+    {:else if !facts}
+      <p class="empty pad">…</p>
+    {:else}
+      {#each texts as t (t.k)}
+        <Section key={`text-${t.k}`} title={t.label}>
+          <p class="text" class:clamped={!opened[t.k] && t.v.length > 400}>{t.v}</p>
+          {#if t.v.length > 400}
+            <button class="more" onclick={() => (opened = { ...opened, [t.k]: !opened[t.k] })}>{opened[t.k] ? 'less' : 'more'}</button>
+          {/if}
+        </Section>
+      {/each}
+      {#if !texts.length}<p class="empty pad">no caption or prompt on this image</p>{/if}
+    {/if}
 
     <Section key="sets" title="sets" aside={sets ? count(sets.length) : null}>
       {#if sets === null}
         <p class="empty">…</p>
       {:else}
         <ul class="sets">
-          <li>
+          <li class="row">
             <button class:on={set === null} onclick={() => onset(null)}>All photos</button>
           </li>
           {#each sets as s (s.id)}
-            <li>
-              <button class:on={set === s.id} onclick={() => onset(s.id)} title={s.id}>
+            <li class="row">
+              <button class:on={set === s.id} onclick={() => onset(s.id)} title="{s.id} · {count(s.count)}">
                 <span class="name">{s.id}</span>
-                <span class="sub">{count(s.count)} · {day(s.first)}</span>
               </button>
+              <Copy text={s.id} />
             </li>
           {/each}
         </ul>
@@ -161,32 +178,17 @@
       {/if}
     </Section>
 
-    {#if error}
-      <p class="warn pad">{error}</p>
-    {:else if !facts}
-      <p class="empty pad">…</p>
-    {:else}
-      {#if caption}
-        <Section key="description" title="description">
-          <p class="text">{caption}</p>
-        </Section>
-      {/if}
-      {#if hasGen}
-        <Section key="generation" title="generation">
-          {#if gen.rows.length}
-            <dl>
-              {#each gen.rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
-            </dl>
-          {/if}
-          {#if gen.prompt}
-            <h3 class="label">prompt</h3>
-            <p class="text prompt" class:clamped={!promptOpen}>{gen.prompt}</p>
-            {#if gen.prompt.length > 400}
-              <button class="more" onclick={() => (promptOpen = !promptOpen)}>{promptOpen ? 'less' : 'more'}</button>
-            {/if}
-          {/if}
-        </Section>
-      {/if}
+    <Section key="file" title="file">
+      <dl>
+        {#if size}<dt>size</dt><dd>{size}</dd>{/if}
+        {#if type}<dt>type</dt><dd>{type}</dd>{/if}
+        {#if added}<dt>added</dt><dd>{added.slice(0, 10)}</dd>{/if}
+        {#if path}<dt>path</dt><dd class="path">{path}</dd>{/if}
+        {#each gen as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
+      </dl>
+    </Section>
+
+    {#if facts}
       <Section key="facts" title="all facts" aside={count(all.length)} closed>
         {#each groups as g (g.ns)}
           <h3 class="label" title={g.ns}>{g.label || 'other'}</h3>
@@ -202,28 +204,6 @@
   {:else}
     <p class="empty pad">pick a store and a set</p>
   {/if}
-
-  <div class="keys">
-    <Section key="keys" title="keys" closed>
-      <table>
-        <tbody>
-          <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>move</td></tr>
-          <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>full size / back</td></tr>
-          <tr><td><kbd>G</kbd> <kbd>Esc</kbd></td><td>grid</td></tr>
-          <tr><td><kbd>R</kbd> <kbd>\</kbd></td><td>a random image from the set</td></tr>
-          <tr><td><kbd>⇧</kbd> <kbd>R</kbd> <kbd>\</kbd></td><td>back to the image before the last R</td></tr>
-          <tr><td><kbd>1</kbd>–<kbd>5</kbd> <kbd>0</kbd></td><td>stars / none</td></tr>
-          <tr><td><kbd>P</kbd> <kbd>X</kbd> <kbd>U</kbd></td><td>pick / reject / no flag</td></tr>
-          <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>flag one step toward pick / reject</td></tr>
-          <tr><td><kbd>⇧</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>one star more / less (unrated: 4 / 3)</td></tr>
-          <tr><td><kbd>⇧</kbd> + any mark</td><td>mark, then next</td></tr>
-          <tr><td><kbd>=</kbd> <kbd>-</kbd></td><td>bigger / smaller thumbnails</td></tr>
-          <tr><td><kbd>Tab</kbd></td><td>hide / show side panels</td></tr>
-          <tr><td><kbd>⇧</kbd> <kbd>Tab</kbd></td><td>hide / show all panels</td></tr>
-        </tbody>
-      </table>
-    </Section>
-  </div>
 </aside>
 
 <style>
@@ -253,7 +233,11 @@
   dd { margin: 0; overflow-wrap: anywhere; }
   .path { font-size: 0.7rem; }
   .text { margin: 0; font-size: 0.8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .prompt.clamped { max-height: 9rem; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+  .head { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--rule); }
+  .idline { display: flex; gap: 0.5rem; align-items: center; }
+  .sets .row { display: flex; align-items: center; gap: 0.3rem; }
+  .sets .row button { flex: 1; }
+  .clamped { max-height: 9rem; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
   .more { border: 0; padding: 0; font-size: 0.72rem; text-decoration: underline; background: none; align-self: flex-start; }
   .more:hover { background: none; color: var(--ink); }
   .sets { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
@@ -269,25 +253,12 @@
     font-size: 0.74rem;
   }
   .sets button:hover { background: var(--paper-tint); color: var(--ink); }
-  .sets button.on { background: var(--ink); color: var(--paper); }
-  .sets button.on .sub { color: var(--paper); }
+  .sets button.on { background: var(--sel); color: var(--sel-ink); }
   .sets .name { overflow-wrap: anywhere; }
-  .sets .sub { font-size: 0.68rem; color: var(--ink-faint); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
-  td { border-bottom: 1px solid var(--rule); padding: 0.15rem 0.3rem 0.15rem 0; vertical-align: top; }
   /* Name above value, so a long name never squeezes the value into a sliver. */
   dl.facts { display: block; margin: 0; font-size: 0.72rem; }
   dl.facts dt { color: var(--ink-faint); margin-top: 0.35rem; overflow-wrap: anywhere; }
   dl.facts dd { padding-bottom: 0.3rem; border-bottom: 1px solid var(--rule); white-space: pre-wrap; }
   .empty { color: var(--ink-faint); font-size: 0.8rem; margin: 0; }
   .warn { color: var(--warn); font-size: 0.8rem; }
-  .keys { margin-top: auto; border-top: 1px solid var(--rule); }
-  .keys td { border: 0; font-size: 0.74rem; padding: 0.12rem 0.6rem 0.12rem 0; color: var(--ink-soft); }
-  kbd {
-    font-family: var(--mono);
-    font-size: 0.68rem;
-    border: 1px solid var(--ink-faint);
-    padding: 0 0.25rem;
-    color: var(--ink);
-  }
 </style>

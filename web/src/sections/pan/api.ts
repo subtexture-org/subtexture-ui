@@ -111,6 +111,8 @@ export interface VideoSet {
   id: string
   description: string | null
   count: number
+  /** Unix seconds of its oldest and newest clip. */
+  first: number
   last: number
 }
 

@@ -12,6 +12,7 @@
   import VideoGrid from './VideoGrid.svelte'
   import VideoPlayer from './VideoPlayer.svelte'
   import VideoInfo from './VideoInfo.svelte'
+  import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
   import { getStores, getIndex, getImages, getHealth, getVideos, mark } from './api'
@@ -41,7 +42,6 @@
   let vcols = $state(1)
   const vlist = $derived(videos ? (vset ? videos.videos.filter((v) => v.sets.includes(vset!)) : videos.videos) : [])
   const vhere = $derived(vlist[vcursor] ?? null)
-  const vsetInfo = $derived(vset ? videos?.sets.find((x) => x.id === vset) ?? null : null)
   // Raw, not deep: 200,000-long columns would cost a proxy per element. A
   // mark replaces the column it changes, which is what tells the page.
   // `loaded` is the whole set; `images` is what the filter lets through,
@@ -502,9 +502,11 @@
     {#if current}
       <span class="storename">{current.name}</span>
       {#if kind === 'videos'}
-        <span class="setname" title={vsetInfo?.description ?? ''}>{vsetInfo ? (vsetInfo.description ?? vsetInfo.id) : 'All videos'}</span>
+        <span class="setname">{vset ?? 'All videos'}</span>
+        {#if vset}<Copy text={vset} />{/if}
       {:else}
-        <span class="setname" title={set ?? ''}>{set ?? 'All photos'}</span>
+        <span class="setname">{set ?? 'All photos'}</span>
+        {#if set}<Copy text={set} />{/if}
       {/if}
     {/if}
     {#if kind === 'videos'}

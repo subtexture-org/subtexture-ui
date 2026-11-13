@@ -1,31 +1,36 @@
-/* Black on white, strong type, nothing decorative that isn't carrying data.
-   American Typewriter for display; monospace everywhere a value lives, so
-   numbers and hashes line up in a column and a wrong one looks wrong. */
+/* Off-white on near-black, strong type, nothing decorative that isn't
+   carrying data. Dark because this is where images and video are looked
+   at, and they look best on black; off-white, warm, so the type is not a
+   glare against it (goodlux, 2026-11-13). American Typewriter for display;
+   monospace everywhere a value lives, so numbers and hashes line up in a
+   column and a wrong one looks wrong. */
 
 :root {
-  --ink: #111;
-  --ink-soft: #555;
-  --ink-faint: #8a8a8a;
-  --rule: #e3e3e3;
-  --rule-strong: #111;
-  --paper: #fff;
-  --paper-tint: #f7f7f5;
-  --live: #1a7f4b;
-  --warn: #a8620a;
-  --dead: #9b1c1c;
-  --hit: #2459c4;
+  --ink: #e4dfd3;
+  --ink-soft: #aaa499;
+  --ink-faint: #757169;
+  --rule: #2a2927;
+  --rule-strong: #4a4844;
+  /* A selected row: a step lighter than the page, not a light bar. */
+  --sel: #34312b;
+  --sel-ink: #f3efe4;
+  --paper: #131312;
+  --paper-tint: #1e1d1b;
+  --live: #4fbf86;
+  --warn: #e0a24a;
+  --dead: #e06a6a;
+  --hit: #7aa2f0;
 
-  /* The stage, where images sit, is a dark neutral grey: a judgement about
-     a photograph made against white is a judgement about its edges. */
-  --stage: #1e1e1e;
-  --stage-cell: #2a2a2a;
-  --stage-ink: #f2f2f2;
-  --stage-soft: #9a9a9a;
+  /* The stage, where images sit: plain black. */
+  --stage: #000;
+  --stage-cell: #121212;
+  --stage-ink: #e4dfd3;
+  --stage-soft: #8a867e;
 
   --display: 'American Typewriter', 'Courier New', Courier, serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -53,11 +58,11 @@ button {
   font-family: var(--mono);
   color: var(--ink);
   background: var(--paper);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--rule-strong);
   padding: 0.25rem 0.7rem;
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+button:hover:not(:disabled) { background: var(--paper-tint); color: var(--ink); border-color: var(--ink-soft); }
 button:disabled { opacity: 0.35; cursor: default; }
 
 /* Wide content scrolls inside its own box; the page itself never does. */

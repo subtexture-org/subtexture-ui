@@ -47,7 +47,7 @@
       {#if hover === i}
         <video src={mediaUrl(v.id)} poster={thumbUrl(v.id)} autoplay muted loop playsinline preload="none"></video>
       {:else}
-        <img src={thumbUrl(v.id)} alt="" decoding="async" draggable="false" />
+        <img src={thumbUrl(v.id)} alt="" loading="lazy" decoding="async" draggable="false" />
       {/if}
       {#if v.duration != null}<span class="len">▶ {length(v.duration)}</span>{/if}
     </button>

@@ -6,6 +6,7 @@
   import { getFacts, thumbUrl } from './api'
   import { when, count, length, localName, prefixOf, namespaceOf } from './format'
   import Section from './Section.svelte'
+  import Copy from './Copy.svelte'
 
   interface Props {
     video: Video | null
@@ -45,38 +46,43 @@
           .sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name))
       : [],
   )
-  let promptOpen = $state(false)
+  // As for images: the prompt the renderer got, what was asked for, and a
+  // handwritten description, in that order.
+  const texts = $derived(
+    (
+      [
+        ['renderPrompt', 'render prompt'],
+        ['renderRequestInformation', 'render request'],
+        ['shortCaption', 'short caption'],
+        ['longCaption', 'long caption'],
+        ['description', 'description'],
+      ] as const
+    )
+      .map(([k, label]) => ({ k, label, v: pick(k) }))
+      .filter((t) => t.v) as { k: string; label: string; v: string }[],
+  )
+  let opened = $state<Record<string, boolean>>({})
 </script>
 
 <aside>
   {#if video}
-    <Section key="video" title="video">
-      <code class="id">{video.id}</code>
-      <p class="date">{when(video.t)}</p>
-      <dl>
-        {#if video.duration != null}<dt>length</dt><dd>{length(video.duration)} ({video.duration} s)</dd>{/if}
-        {#if pick('frameRate')}<dt>frames</dt><dd>{pick('frameRate')} per second</dd>{/if}
-        {#if video.width && video.height}<dt>size</dt><dd>{video.width} × {video.height}</dd>{/if}
-        {#if pick('mediaType')}<dt>type</dt><dd>{pick('mediaType')}</dd>{/if}
-        {#if pick('createdDate')}<dt>added</dt><dd>{pick('createdDate')?.slice(0, 10)}</dd>{/if}
-        {#if pick('mediaPath')}<dt>path</dt><dd class="path">{pick('mediaPath')}</dd>{/if}
-      </dl>
-    </Section>
+    <header class="head">
+      <div class="idline"><code class="id">{video.id}</code><Copy text={video.id} /></div>
+      <p class="date">{when(video.t)}{#if video.duration != null}<span class="len"> · {length(video.duration)}</span>{/if}</p>
+    </header>
 
-    <Section key="vsets" title="video sets" aside={count(setsHere.length)}>
-      <ul class="sets">
-        <li><button class:on={vset === null} onclick={() => onvset(null)}>All videos</button></li>
-        {#each setsHere as s (s.id)}
-          <li>
-            <button class:on={vset === s.id} onclick={() => onvset(s.id)} title={s.description ?? s.id}>
-              <span class="name">{s.description ?? s.id}</span>
-              <span class="sub">{s.id} · {count(s.count)} clips</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if !setsHere.length}<p class="empty">in no video set</p>{/if}
-    </Section>
+    {#if error}
+      <p class="warn pad">{error}</p>
+    {:else if facts}
+      {#each texts as t (t.k)}
+        <Section key={`vtext-${t.k}`} title={t.label}>
+          <p class="text" class:clamped={!opened[t.k] && t.v.length > 400}>{t.v}</p>
+          {#if t.v.length > 400}
+            <button class="more" onclick={() => (opened = { ...opened, [t.k]: !opened[t.k] })}>{opened[t.k] ? 'less' : 'more'}</button>
+          {/if}
+        </Section>
+      {/each}
+    {/if}
 
     {#if video.stills.length}
       <Section key="stills" title="made from">
@@ -91,22 +97,31 @@
       </Section>
     {/if}
 
-    {#if error}
-      <p class="warn pad">{error}</p>
-    {:else if facts}
-      {#if pick('description')}
-        <Section key="vdescription" title="description">
-          <p class="text">{pick('description')}</p>
-        </Section>
-      {/if}
-      {#if pick('renderPrompt')}
-        <Section key="vprompt" title="prompt">
-          <p class="text" class:clamped={!promptOpen}>{pick('renderPrompt')}</p>
-          {#if (pick('renderPrompt')?.length ?? 0) > 400}
-            <button class="more" onclick={() => (promptOpen = !promptOpen)}>{promptOpen ? 'less' : 'more'}</button>
-          {/if}
-        </Section>
-      {/if}
+    <Section key="vsets" title="video sets" aside={count(setsHere.length)}>
+      <ul class="sets">
+        <li class="row"><button class:on={vset === null} onclick={() => onvset(null)}>All videos</button></li>
+        {#each setsHere as s (s.id)}
+          <li class="row">
+            <button class:on={vset === s.id} onclick={() => onvset(s.id)} title="{s.id} · {count(s.count)} clips">{s.id}</button>
+            <Copy text={s.id} />
+          </li>
+        {/each}
+      </ul>
+      {#if !setsHere.length}<p class="empty">in no video set</p>{/if}
+    </Section>
+
+    <Section key="video" title="file">
+      <dl>
+        {#if video.duration != null}<dt>length</dt><dd>{video.duration} s</dd>{/if}
+        {#if pick('frameRate')}<dt>frames</dt><dd>{pick('frameRate')} per second</dd>{/if}
+        {#if video.width && video.height}<dt>size</dt><dd>{video.width} × {video.height}</dd>{/if}
+        {#if pick('mediaType')}<dt>type</dt><dd>{pick('mediaType')}</dd>{/if}
+        {#if pick('createdDate')}<dt>added</dt><dd>{pick('createdDate')?.slice(0, 10)}</dd>{/if}
+        {#if pick('mediaPath')}<dt>path</dt><dd class="path">{pick('mediaPath')}</dd>{/if}
+      </dl>
+    </Section>
+
+    {#if facts}
       <Section key="vfacts" title="all facts" aside={count(all.length)} closed>
         <dl class="facts">
           {#each all as f (f.k)}
@@ -119,20 +134,6 @@
   {:else}
     <p class="empty pad">no video here</p>
   {/if}
-
-  <div class="keys">
-    <Section key="vkeys" title="keys" closed>
-      <table>
-        <tbody>
-          <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>move</td></tr>
-          <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>play / back</td></tr>
-          <tr><td><kbd>G</kbd> <kbd>Esc</kbd></td><td>grid</td></tr>
-          <tr><td><kbd>=</kbd> <kbd>-</kbd></td><td>bigger / smaller</td></tr>
-        </tbody>
-      </table>
-      <p class="empty">Hover over a clip to see it move. Videos take no stars or flags here yet.</p>
-    </Section>
-  </div>
 </aside>
 
 <style>
@@ -149,12 +150,13 @@
   .clamped { max-height: 9rem; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
   .more { border: 0; padding: 0; font-size: 0.72rem; text-decoration: underline; background: none; }
   .sets { list-style: none; margin: 0; padding: 0; }
+  .head { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--rule); }
+  .idline { display: flex; gap: 0.5rem; align-items: center; }
+  .sets .row { display: flex; align-items: center; gap: 0.3rem; }
+  .sets .row button { flex: 1; }
   .sets button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 0; padding: 0.25rem 0.4rem; background: none; font-size: 0.78rem; }
   .sets button:hover { background: var(--paper-tint); color: var(--ink); }
-  .sets button.on { background: var(--ink); color: var(--paper); }
-  .sets button.on .sub { color: var(--paper); }
-  .sets .name { overflow-wrap: anywhere; }
-  .sets .sub { font-size: 0.68rem; color: var(--ink-faint); }
+  .sets button.on { background: var(--sel); color: var(--sel-ink); }
   .stills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .still { border: 0; padding: 0; background: none; display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
   .still img { width: 96px; height: 96px; object-fit: contain; background: var(--stage-cell); display: block; }
@@ -162,8 +164,4 @@
   .still:hover img { outline: 2px solid var(--ink); }
   .empty { color: var(--ink-faint); font-size: 0.78rem; margin: 0.3rem 0 0; }
   .warn { color: var(--warn); font-size: 0.8rem; }
-  .keys { margin-top: auto; }
-  table { font-size: 0.74rem; border-collapse: collapse; }
-  td { padding: 0.12rem 0.5rem 0.12rem 0; vertical-align: top; }
-  kbd { font-family: var(--mono); font-size: 0.7rem; border: 1px solid var(--rule-strong); padding: 0 0.25rem; }
 </style>

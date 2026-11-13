@@ -363,8 +363,8 @@
     font-size: 12px;
   }
   .repo:hover:not(:disabled) { background: var(--paper-tint); color: inherit; }
-  .repo.active { background: var(--ink); color: var(--paper); }
-  .repo.active .rkit, .repo.active .rwhen { color: rgba(255,255,255,0.7); }
+  .repo.active { background: var(--sel); color: var(--sel-ink); }
+  .repo.active .rkit, .repo.active .rwhen { color: var(--ink-soft); }
 
   .status { grid-area: s; width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; background: transparent; border: 1px solid var(--rule); }
   .status.on { background: var(--live); border-color: var(--live); }
@@ -397,11 +397,11 @@
   .sync.failed { color: var(--dead); border-color: var(--dead); }
   /* make room so the marker and the button never overlap */
   .repos li:has(.sync) .rstale { margin-right: 2.6rem; }
-  .repo.active .rstale { color: rgba(255,255,255,0.75); }
+  .repo.active .rstale { color: var(--ink-soft); }
 
   .views { display: flex; gap: 0.3rem; }
   .views button { flex: 1; font-size: 11px; padding: 0.2rem 0.3rem; border: 1px solid var(--rule); }
-  .views button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .views button.on { background: var(--sel); color: var(--sel-ink); border-color: var(--ink-soft); }
 
   .search {
     width: 100%; font: inherit; font-size: 12px;

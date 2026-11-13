@@ -64,7 +64,7 @@
   .label { color: var(--ink-faint); margin-right: 0.15rem; }
   .gap { margin-left: 0.8rem; }
   button { font-size: 0.72rem; padding: 0.05rem 0.45rem; }
-  button.on { background: var(--ink); color: var(--paper); }
+  button.on { background: var(--sel); color: var(--sel-ink); }
   .op { min-width: 1.6rem; }
   .stars { display: inline-flex; }
   .star { border: 0; background: none; padding: 0 0.12rem; font-size: 0.95rem; color: var(--rule-strong); }

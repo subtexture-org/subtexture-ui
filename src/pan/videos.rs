@@ -35,7 +35,10 @@ pub struct VideoSet {
     pub id: String,
     pub description: Option<String>,
     pub count: usize,
-    /// Unix seconds of its newest clip, for ordering the list.
+    /// Unix seconds of its oldest and newest clip; for an empty set, when
+    /// the set was made. The rail files a set under the day of `first`, as
+    /// it does an image set.
+    pub first: i64,
     pub last: i64,
 }
 
@@ -101,19 +104,20 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, sets: &Value) -> Video
                     let id = s.get("iri")?.as_str()?.strip_prefix(VIDEOSET_PREFIX)?.to_string();
                     let description = s.get("description").and_then(Value::as_str).map(String::from);
                     let created = s.get("created_date").and_then(Value::as_str).and_then(parse).unwrap_or(0);
-                    Some(VideoSet { id, description, count: 0, last: created })
+                    Some(VideoSet { id, description, count: 0, first: created, last: created })
                 })
                 .collect()
         })
         .unwrap_or_default();
     for s in &mut out {
-        let members = videos.iter().filter(|v| v.sets.contains(&s.id));
-        for v in members {
-            s.count += 1;
-            s.last = s.last.max(v.t);
+        let ts: Vec<i64> = videos.iter().filter(|v| v.sets.contains(&s.id)).map(|v| v.t).collect();
+        s.count = ts.len();
+        if let (Some(&lo), Some(&hi)) = (ts.iter().min(), ts.iter().max()) {
+            s.first = lo;
+            s.last = hi;
         }
     }
-    out.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.id.cmp(&b.id)));
+    out.sort_by(|a, b| b.first.cmp(&a.first).then_with(|| a.id.cmp(&b.id)));
     Videos { store: store.to_string(), videos, sets: out }
 }
 
