@@ -7,6 +7,7 @@
   import type { Video } from './api'
   import { thumbUrl, mediaUrl } from './api'
   import { length } from './format'
+  import Badge from './Badge.svelte'
 
   interface Props {
     videos: Video[]
@@ -36,6 +37,7 @@
     <button
       class="cell"
       class:on={i === cursor}
+      class:rejected={v.flag < 0}
       bind:this={cells[i]}
       onclick={() => onpick(i)}
       ondblclick={() => onopen(i)}
@@ -49,6 +51,7 @@
       {:else}
         <img src={thumbUrl(v.id)} alt="" loading="lazy" decoding="async" draggable="false" />
       {/if}
+      <Badge rating={v.rating} flag={v.flag} />
       {#if v.duration != null}<span class="len">▶ {length(v.duration)}</span>{/if}
     </button>
   {/each}
@@ -78,6 +81,7 @@
   .cell:hover { background: var(--stage-cell); }
   .cell.on { outline-color: var(--stage-ink); }
   .cell img, .cell video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .cell.rejected img { opacity: 0.28; }
   .len {
     position: absolute;
     right: 4px;

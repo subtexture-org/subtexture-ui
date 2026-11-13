@@ -543,7 +543,23 @@ async fn api_videos(State(s): S, AxPath(store): AxPath<String>) -> Response {
         return r;
     }
     match videos::list(&s.pand, &store).await {
-        Ok(v) => Json(v).into_response(),
+        Ok(mut v) => {
+            // A mark not yet saved in Pan is the truth here, as for images:
+            // otherwise a clip just starred would lose its stars on the next
+            // refresh, until the queue caught up.
+            let pending: HashMap<String, Mark> = s.queue.pending_for(&store).into_iter().collect();
+            for clip in &mut v.videos {
+                if let Some(m) = pending.get(&clip.id) {
+                    if let Some(r) = m.rating {
+                        clip.rating = r.min(5);
+                    }
+                    if let Some(f) = m.flag {
+                        clip.flag = f.signum();
+                    }
+                }
+            }
+            Json(v).into_response()
+        }
         Err(e) => err(StatusCode::BAD_GATEWAY, e),
     }
 }

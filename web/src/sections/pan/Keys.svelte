@@ -25,6 +25,11 @@
     [['←', '→', '↑', '↓'], 'move'],
     [['Enter', 'Space'], 'play / back'],
     [['G', 'Esc'], 'grid'],
+    [['⇧↑', '⇧↓'], 'one star more / less'],
+    [['1–5', '0'], 'stars / none'],
+    [[',', '.'], 'flag toward pick / reject'],
+    [['P', 'X', 'U'], 'pick / reject / no flag'],
+    [['⇧ + mark'], 'mark, then next'],
     [['=', '-'], 'bigger / smaller'],
     [['Tab', '⇧Tab'], 'hide side panels / all'],
   ]
@@ -39,7 +44,7 @@
       {/each}
     </tbody>
   </table>
-  {#if kind === 'videos'}<p class="note">Hover over a clip to see it move. No stars or flags on videos yet.</p>{/if}
+  {#if kind === 'videos'}<p class="note">Hover over a clip to see it move.</p>{/if}
 </Section>
 
 <style>

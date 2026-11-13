@@ -28,6 +28,9 @@ pub struct Video {
     pub sets: Vec<String>,
     /// The images it is linked to; for an image-to-video clip, its start still.
     pub stills: Vec<String>,
+    /// Stars 0 to 5 and flag (1 picked, 0 none, -1 rejected), as for images.
+    pub rating: u8,
+    pub flag: i8,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -57,15 +60,22 @@ pub async fn list(pand: &Pand, store: &str) -> Result<Videos, String> {
          OPTIONAL {{ ?v pan:mediaCreatedDate ?m }} OPTIONAL {{ ?v pan:duration ?dur }} \
          OPTIONAL {{ ?v pan:width ?w }} OPTIONAL {{ ?v pan:height ?h }} OPTIONAL {{ ?v pan:relatedToId ?r }} }}"
     );
+    // Marks in a query of their own, as for images: in the one above they
+    // would multiply its rows by every set and still a clip is linked to.
+    let marks = format!(
+        "PREFIX pan: <{PAN}> SELECT ?v ?r ?p ?x WHERE {{ ?v a pan:Video . \
+         {{ ?v pan:rating ?r }} UNION {{ ?v pan:isPicked ?p }} UNION {{ ?v pan:isRejected ?x }} }}"
+    );
     let sets_path = format!("/stores/{store}/videosets");
-    let (rows, sets) = tokio::join!(
+    let (rows, marks, sets) = tokio::join!(
         pand.select(store, &["v", "c", "m", "dur", "w", "h", "r"], &q),
+        pand.select(store, &["v", "r", "p", "x"], &marks),
         pand.get(&sets_path),
     );
-    Ok(assemble(store, rows?, &sets?))
+    Ok(assemble(store, rows?, marks?, &sets?))
 }
 
-pub fn assemble(store: &str, rows: Vec<super::pand::Row>, sets: &Value) -> Videos {
+pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand::Row>, sets: &Value) -> Videos {
     let parse = |d: &str| chrono::DateTime::parse_from_rfc3339(d).ok().map(|t| t.timestamp());
     let mut by_id: HashMap<String, Video> = HashMap::new();
     for r in rows {
@@ -89,6 +99,19 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, sets: &Value) -> Video
             if !list.iter().any(|x| x == local) {
                 list.push(local.to_string());
             }
+        }
+    }
+    for r in marks {
+        let Some(v) = r[0].as_deref().and_then(|v| v.strip_prefix(VIDEO_PREFIX)).and_then(|id| by_id.get_mut(id)) else { continue };
+        if let Some(n) = r[1].as_deref().and_then(|x| x.parse::<u8>().ok()) {
+            v.rating = n.min(5);
+        }
+        if r[2].as_deref() == Some("true") && v.flag == 0 {
+            v.flag = 1;
+        }
+        // A reject wins over a pick, as for images.
+        if r[3].as_deref() == Some("true") {
+            v.flag = -1;
         }
     }
     let mut videos: Vec<Video> = by_id.into_values().collect();
@@ -146,13 +169,16 @@ mod tests {
             {"iri": set, "description": "a film", "created_date": "2026-11-12T04:00:00-08:00"},
             {"iri": format!("{VIDEOSET_PREFIX}empty"), "created_date": "2026-11-01T04:00:00-08:00"}
         ]);
-        let v = assemble("s", rows, &sets);
+        let marks = vec![row(&[Some(&format!("{VIDEO_PREFIX}a")), Some("4"), None, None]), row(&[Some(&format!("{VIDEO_PREFIX}a")), None, Some("true"), None])];
+        let v = assemble("s", rows, marks, &sets);
         assert_eq!(v.videos.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["b", "a"]);
         let a = &v.videos[1];
         assert_eq!(a.sets, ["film"]);
         assert_eq!(a.stills, ["s1"]);
         assert_eq!(a.duration, Some(12.042));
         assert_eq!(a.width, Some(1280));
+        assert_eq!((a.rating, a.flag), (4, 1));
+        assert_eq!((v.videos[0].rating, v.videos[0].flag), (0, 0));
         assert_eq!(v.sets.len(), 2);
         assert_eq!(v.sets[0].id, "film");
         assert_eq!(v.sets[0].count, 1);

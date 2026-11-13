@@ -171,6 +171,33 @@
     writeHash()
   }
 
+  /** Stars and flags on a clip, the same keys as on a photo (goodlux,
+   *  2026-11-13). The clip changes at once; the server's queue saves it to
+   *  Pan, which takes them on any media. */
+  function vapply(m: { rating?: number; flag?: number }, advance: boolean) {
+    const v = vhere
+    if (!v || !current) return
+    if (m.rating !== undefined) v.rating = m.rating
+    if (m.flag !== undefined) v.flag = m.flag
+    toast = { kind: m.flag !== undefined ? 'flag' : 'rating', rating: v.rating, flag: v.flag, n: (toast?.n ?? 0) + 1 }
+    mark(current.id, [v.id], m).then(
+      (r) => {
+        markError = null
+        if (health) health = { ...health, queue: r.queue }
+      },
+      (e) => (markError = `not saved: ${(e as Error).message}`),
+    )
+    if (advance) vmove(vcursor + 1)
+  }
+  function vStepRating(up: boolean) {
+    const r = vhere?.rating ?? 0
+    vapply({ rating: r === 0 ? (up ? 4 : 3) : Math.max(1, Math.min(5, r + (up ? 1 : -1))) }, false)
+  }
+  function vStepFlag(toPick: boolean) {
+    const f = vhere?.flag ?? 0
+    vapply({ flag: toPick ? (f < 0 ? 0 : 1) : f > 0 ? 0 : -1 }, false)
+  }
+
   /** From a clip to the still it was made from, in All photos. */
   function openStill(id: string) {
     kind = 'photos'
@@ -397,10 +424,22 @@
       return
     }
     if (kind === 'videos') {
-      // A playing clip keeps Space and the arrows for its own controls.
-      if (playing && t?.tagName === 'VIDEO' && e.key !== 'Escape') return
+      // A playing clip keeps Space and the plain arrows for its own
+      // controls, when it has the focus; marks work either way.
+      const own = playing && t?.tagName === 'VIDEO' && !e.shiftKey && (e.key === ' ' || e.key.startsWith('Arrow'))
+      if (own) return
+      const vdigit = e.code.match(/^(?:Digit|Numpad)([0-5])$/)
+      const adv = e.shiftKey
       let done = true
-      if (e.key === 'ArrowRight') vmove(vcursor + 1)
+      if (vdigit) vapply({ rating: Number(vdigit[1]) }, adv)
+      else if (e.code === 'KeyP') vapply({ flag: 1 }, adv)
+      else if (e.code === 'KeyX') vapply({ flag: -1 }, adv)
+      else if (e.code === 'KeyU') vapply({ flag: 0 }, adv)
+      else if (e.key === 'ArrowUp' && adv) vStepRating(true)
+      else if (e.key === 'ArrowDown' && adv) vStepRating(false)
+      else if (e.code === 'Comma') vStepFlag(true)
+      else if (e.code === 'Period') vStepFlag(false)
+      else if (e.key === 'ArrowRight') vmove(vcursor + 1)
       else if (e.key === 'ArrowLeft') vmove(vcursor - 1)
       else if (e.key === 'ArrowDown') vmove(vcursor + (playing ? 1 : vcols))
       else if (e.key === 'ArrowUp') vmove(vcursor - (playing ? 1 : vcols))

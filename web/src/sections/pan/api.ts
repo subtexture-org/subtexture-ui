@@ -105,6 +105,9 @@ export interface Video {
   sets: string[]
   /** Images it is linked to; for an image-to-video clip, its start still. */
   stills: string[]
+  rating: number
+  /** 1 picked, 0 none, -1 rejected. */
+  flag: number
 }
 
 export interface VideoSet {

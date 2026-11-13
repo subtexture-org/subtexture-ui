@@ -98,7 +98,7 @@ its still and its length, moves when the mouse is over it, and plays with
 video sets, and the still it was made from, which opens in All photos. That
 is all on purpose: this section is for finding and placing a clip. Watching
 in full screen, playlists and ordering belong to a video app of its own.
-Videos take no stars or flags here yet.
+Clips take stars and flags with the same keys as photos, saved to Pan the same way.
 
 The address of a video is `#pan/<store>/@videos/<video>`, or
 `#pan/<store>/@videos:<set>/<video>` inside a video set.

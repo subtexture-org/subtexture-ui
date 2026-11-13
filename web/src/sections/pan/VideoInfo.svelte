@@ -68,6 +68,11 @@
   {#if video}
     <header class="head">
       <div class="idline"><code class="id">{video.id}</code><Copy text={video.id} /></div>
+      <p class="marks">
+        <span class="stars">{video.rating ? '★'.repeat(video.rating) : 'no stars'}</span>
+        ·
+        <span>{video.flag > 0 ? 'picked' : video.flag < 0 ? 'rejected' : 'no flag'}</span>
+      </p>
       <p class="date">{when(video.t)}{#if video.duration != null}<span class="len"> · {length(video.duration)}</span>{/if}</p>
     </header>
 
@@ -140,6 +145,8 @@
   aside { border-left: 1px solid var(--rule); overflow-y: auto; min-height: 0; display: flex; flex-direction: column; height: 100%; }
   .pad { padding: 0.6rem 0.9rem; margin: 0; }
   .id { font-size: 0.8rem; }
+  .marks { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--ink-soft); }
+  .stars { color: #d9b44a; }
   .date { margin: 0.15rem 0 0; font-family: var(--display); font-size: 1.05rem; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.8rem; margin: 0.5rem 0 0; font-size: 0.78rem; }
   dt { color: var(--ink-faint); }
