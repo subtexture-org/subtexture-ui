@@ -1,6 +1,7 @@
 <script lang="ts">
   // The filmstrip: the whole set as one row of thumbnails under the large
-  // image, so you can see where you are in it and jump with one click.
+  // image or the playing clip, so you can see where you are in it and jump
+  // with one click. Stills only: nothing in it plays.
   //
   // Like the grid, only the cells on screen exist; a set of 200,000 is one
   // wide empty box. The current image is kept in the middle of the strip.
@@ -9,7 +10,8 @@
   import Badge from './Badge.svelte'
 
   interface Props {
-    images: Images
+    /** Photos or clips: anything with ids, stars and flags in step. */
+    images: Pick<Images, 'ids' | 'rating' | 'flag'>
     cursor: number
     onpick: (i: number) => void
   }
@@ -78,7 +80,7 @@
     overflow-x: auto;
     overflow-y: hidden;
     background: var(--stage);
-    border-top: 1px solid #000;
+    border-top: 1px solid var(--rule);
   }
   .spacer { position: relative; height: 100%; }
   .cell {

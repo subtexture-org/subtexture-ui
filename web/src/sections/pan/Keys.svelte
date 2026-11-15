@@ -23,7 +23,9 @@
   ]
   const VIDEOS: [string[], string][] = [
     [['←', '→', '↑', '↓'], 'move'],
-    [['Enter', 'Space'], 'play / back'],
+    [['Enter'], 'play / back to the grid'],
+    [['Space'], 'play; pause while playing'],
+    [['←', '→'], 'previous / next clip, playing too'],
     [['G', 'Esc'], 'grid'],
     [['⇧↑', '⇧↓'], 'one star more / less'],
     [['1–5', '0'], 'stars / none'],

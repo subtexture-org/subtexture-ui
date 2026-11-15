@@ -39,9 +39,12 @@
   let vset = $state<string | null>(null)
   let vcursor = $state(0)
   let playing = $state(false)
+  let paused = $state(false)
   let vcols = $state(1)
   const vlist = $derived(videos ? (vset ? videos.videos.filter((v) => v.sets.includes(vset!)) : videos.videos) : [])
   const vhere = $derived(vlist[vcursor] ?? null)
+  /** The open clips as the filmstrip reads them: ids, stars, flags. */
+  const vstrip = $derived({ ids: vlist.map((v) => v.id), rating: vlist.map((v) => v.rating), flag: vlist.map((v) => v.flag) })
   // Raw, not deep: 200,000-long columns would cost a proxy per element. A
   // mark replaces the column it changes, which is what tells the page.
   // `loaded` is the whole set; `images` is what the filter lets through,
@@ -74,7 +77,8 @@
     const anyOpen = panels.left || panels.right || (all && panels.film)
     setPanels(all ? { left: !anyOpen, right: !anyOpen, film: !anyOpen } : { left: !anyOpen, right: !anyOpen })
   }
-  const filmShown = $derived(panels.film && mode === 'loupe' && kind === 'photos')
+  const filmEdge = $derived(kind === 'photos' ? mode === 'loupe' : playing)
+  const filmShown = $derived(panels.film && filmEdge)
   let dir = $state(1)
   let cols = $state(1)
   let size = $state(readSize())
@@ -168,6 +172,8 @@
   function vmove(to: number) {
     if (!vlist.length) return
     vcursor = Math.max(0, Math.min(vlist.length - 1, to))
+    // The next clip plays, even if the last one was paused.
+    paused = false
     writeHash()
   }
 
@@ -424,10 +430,6 @@
       return
     }
     if (kind === 'videos') {
-      // A playing clip keeps Space and the plain arrows for its own
-      // controls, when it has the focus; marks work either way.
-      const own = playing && t?.tagName === 'VIDEO' && !e.shiftKey && (e.key === ' ' || e.key.startsWith('Arrow'))
-      if (own) return
       const vdigit = e.code.match(/^(?:Digit|Numpad)([0-5])$/)
       const adv = e.shiftKey
       let done = true
@@ -445,7 +447,8 @@
       else if (e.key === 'ArrowUp') vmove(vcursor - (playing ? 1 : vcols))
       else if (e.key === 'Home') vmove(0)
       else if (e.key === 'End') vmove(Infinity)
-      else if (e.key === 'Enter' || e.key === ' ') playing = !playing
+      else if (e.key === ' ' && playing) paused = !paused
+      else if (e.key === 'Enter' || e.key === ' ') (playing = !playing), (paused = false)
       else if (e.key === 'Escape' || e.code === 'KeyG') playing = false
       else if (e.key === '=' || e.key === '+') setSize(size + 40)
       else if (e.key === '-' || e.key === '_') setSize(size - 40)
@@ -534,7 +537,7 @@
   class:no-left={!panels.left}
   class:no-right={!panels.right}
   class:no-film={!filmShown}
-  class:film-edge={mode === 'loupe' && kind === 'photos'}
+  class:film-edge={filmEdge}
 >
   <header class="top">
     <span class="brand">pan</span>
@@ -595,7 +598,7 @@
         {:else if !vlist.length}
           <p class="state">{vset ? 'no videos in this set' : 'no videos in this store'}</p>
         {:else if playing && vhere}
-          <VideoPlayer video={vhere} onclose={() => (playing = false)} />
+          <VideoPlayer video={vhere} bind:paused onclose={() => (playing = false)} />
         {:else}
           <VideoGrid videos={vlist} cursor={vcursor} {size} bind:cols={vcols} onpick={vmove} onopen={(i) => (vmove(i), (playing = true))} />
         {/if}
@@ -629,9 +632,10 @@
       {panels.right ? '▸' : '◂'}
     </button>
 
-    {#if mode === 'loupe' && kind === 'photos'}
+    {#if filmEdge}
       <div class="film">
-        {#if filmShown && images}<Filmstrip {images} {cursor} onpick={move} />{/if}
+        {#if filmShown && kind === 'videos'}<Filmstrip images={vstrip} cursor={vcursor} onpick={vmove} />
+        {:else if filmShown && images}<Filmstrip {images} {cursor} onpick={move} />{/if}
       </div>
       <button class="edge edge-bottom" onclick={() => setPanels({ film: !panels.film })} title="{panels.film ? 'hide' : 'show'} the filmstrip (Shift+Tab: all panels)">
         {panels.film ? '▾' : '▴'}

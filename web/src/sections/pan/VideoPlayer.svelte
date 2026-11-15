@@ -1,22 +1,35 @@
 <script lang="ts">
-  // One clip, as big as the stage allows, with the browser's own controls.
-  // Deliberately plain: no playlist, no ordering. That is the video app's.
+  // One clip, as big as the stage allows, with the browser's own controls
+  // for the mouse. The keyboard stays with the section: the player is never
+  // allowed to keep the focus, so the arrows always move between clips and
+  // Space plays and pauses (goodlux, 2026-11-15). Deliberately plain: no
+  // playlist, no ordering. That is the video app's.
   import type { Video } from './api'
   import { thumbUrl, mediaUrl } from './api'
 
   interface Props {
     video: Video
     onclose: () => void
+    paused?: boolean
   }
-  let { video, onclose }: Props = $props()
+  let { video, onclose, paused = $bindable(false) }: Props = $props()
 </script>
 
 <div class="player">
   {#key video.id}
     <!-- svelte-ignore a11y_media_has_caption -->
-    <video src={mediaUrl(video.id)} poster={thumbUrl(video.id)} controls autoplay playsinline></video>
+    <video
+      src={mediaUrl(video.id)}
+      poster={thumbUrl(video.id)}
+      controls
+      autoplay
+      playsinline
+      tabindex="-1"
+      bind:paused
+      onfocus={(e) => e.currentTarget.blur()}
+    ></video>
   {/key}
-  <button class="close" onclick={onclose} title="back to the grid (Esc)">✕</button>
+  <button class="close" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={onclose} title="back to the grid (Esc)">✕</button>
 </div>
 
 <style>
