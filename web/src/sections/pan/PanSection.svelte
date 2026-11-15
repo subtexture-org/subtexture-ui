@@ -148,10 +148,49 @@
   }
 
   /** Ask pand for the store's videos; keep the cursor on keepId. */
+  /** Marks made while a list is being fetched. The list answers for the
+   *  moment it was read, so a key pressed while it was on its way would be
+   *  undone when it lands; these are laid over it again (found 2026-11-15,
+   *  with the same gap on the server). Kept only while a fetch is open. */
+  type Made = { kind: 'photos' | 'videos'; id: string; m: { rating?: number; flag?: number } }
+  let made: Made[] = []
+  let fetching = 0
+  function fetchBegin(): number {
+    fetching++
+    return made.length
+  }
+  function fetchEnd() {
+    if (--fetching <= 0) {
+      fetching = 0
+      made = []
+    }
+  }
+  function remember(kind: Made['kind'], id: string, m: Made['m']) {
+    if (fetching) made.push({ kind, id, m })
+  }
+  /** Lay the marks made since `from` over freshly fetched columns. */
+  function relay<T extends { ids: string[]; rating: number[]; flag: number[] }>(im: T, from: number): T {
+    for (const x of made.slice(from)) {
+      if (x.kind !== 'photos') continue
+      const j = im.ids.indexOf(x.id)
+      if (j < 0) continue
+      if (x.m.rating !== undefined) im.rating[j] = x.m.rating
+      if (x.m.flag !== undefined) im.flag[j] = x.m.flag
+    }
+    return im
+  }
+
   async function loadVideos(store: string, keepId: string | null = vhere?.id ?? null) {
+    const from = fetchBegin()
     try {
       const v = await getVideos(store)
       if (current?.id !== store) return
+      for (const x of made.slice(from)) {
+        const c = x.kind === 'videos' ? v.videos.find((y) => y.id === x.id) : undefined
+        if (!c) continue
+        if (x.m.rating !== undefined) c.rating = x.m.rating
+        if (x.m.flag !== undefined) c.flag = x.m.flag
+      }
       videos = v
       videosError = null
       if (vset && !v.sets.some((x) => x.id === vset)) vset = null
@@ -160,6 +199,8 @@
       if (kind === 'videos') writeHash()
     } catch (e) {
       if (current?.id === store) videosError = (e as Error).message
+    } finally {
+      fetchEnd()
     }
   }
 
@@ -189,6 +230,7 @@
     if (!v || !current) return
     if (m.rating !== undefined) v.rating = m.rating
     if (m.flag !== undefined) v.flag = m.flag
+    remember('videos', v.id, m)
     toast = { kind: m.flag !== undefined ? 'flag' : 'rating', rating: v.rating, flag: v.flag, n: (toast?.n ?? 0) + 1 }
     mark(current.id, [v.id], m).then(
       (r) => {
@@ -251,14 +293,17 @@
     if (!current) return
     const store = current.id
     const seq = ++loadSeq
+    const from = fetchBegin()
     try {
       const im = newestFirst(await getImages(store, set))
       if (seq !== loadSeq) return
-      loaded = im
+      loaded = relay(im, from)
       imagesError = null
       place(keepId, keepT)
     } catch (e) {
       if (seq === loadSeq) imagesError = (e as Error).message
+    } finally {
+      fetchEnd()
     }
   }
 
@@ -407,6 +452,7 @@
       flag[j] = m.flag
     }
     loaded = { ...loaded, rating, flag }
+    remember('photos', id, m)
     toast = { kind: m.flag !== undefined ? 'flag' : 'rating', rating: rating[j], flag: flag[j], n: (toast?.n ?? 0) + 1 }
     mark(current.id, [id], m).then(
       (r) => {

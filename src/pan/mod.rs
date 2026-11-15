@@ -48,6 +48,35 @@ struct Slot {
     error: Option<String>,
     /// pand's snapshot from the last changes call: ask from here next time.
     since: Option<String>,
+    /// How many reads of pand (a rebuild, a changes call) are under way.
+    readers: u32,
+    /// Every mark made since the oldest of those reads began, merged per
+    /// image. A read answers for pand as it was when it began; a mark made
+    /// after that may already be in pand and gone from the queue by the
+    /// time the answer arrives, so it is in neither and would be lost from
+    /// the index until the next read. These are laid over every answer
+    /// (found 2026-11-15: ten marks made 4 s into a rebuild came back as
+    /// one).
+    during: HashMap<String, Mark>,
+}
+
+impl Slot {
+    fn begin_read(&mut self) {
+        self.readers += 1;
+    }
+    fn end_read(&mut self) {
+        self.readers = self.readers.saturating_sub(1);
+        if self.readers == 0 {
+            self.during.clear();
+        }
+    }
+}
+
+/// Mark the start or end of a read of pand for one store.
+fn reading(s: &PanState, store: &str, begin: bool) {
+    let mut slots = s.slots.lock().unwrap();
+    let slot = slots.entry(store.to_string()).or_default();
+    if begin { slot.begin_read() } else { slot.end_read() }
 }
 
 type S = State<Arc<PanState>>;
@@ -142,7 +171,9 @@ fn ensure(s: &Arc<PanState>, store: &str) {
 async fn rebuild(s: Arc<PanState>, store: String) {
     {
         let mut slots = s.slots.lock().unwrap();
-        slots.entry(store.clone()).or_default().building = true;
+        let slot = slots.entry(store.clone()).or_default();
+        slot.building = true;
+        slot.begin_read();
     }
     // Start the changes clock before the listing is read, so a mark made
     // while it is being read comes in on the next poll instead of being
@@ -154,6 +185,7 @@ async fn rebuild(s: Arc<PanState>, store: String) {
             let body = serde_json::to_vec(&ix);
             let path = cache_path(&s, &store);
             install(&s, &store, ix, false);
+            reading(&s, &store, false);
             if let Ok(body) = body {
                 let _ = tokio::task::spawn_blocking(move || {
                     if let Some(dir) = path.parent() {
@@ -171,17 +203,22 @@ async fn rebuild(s: Arc<PanState>, store: String) {
             let slot = slots.entry(store).or_default();
             slot.building = false;
             slot.error = Some(e);
+            slot.end_read();
         }
     }
 }
 
-/// Swap an index in, with every mark Pan has not saved yet laid over it.
+/// Swap an index in, with every mark Pan has not saved yet laid over it,
+/// and every mark made while it was being read.
 fn install(s: &PanState, store: &str, mut ix: Index, still_building: bool) {
     let mut slots = s.slots.lock().unwrap();
     for (id, m) in s.queue.pending_for(store) {
         apply(&mut ix, &id, m);
     }
     let slot = slots.entry(store.to_string()).or_default();
+    for (id, m) in &slot.during {
+        apply(&mut ix, id, *m);
+    }
     slot.index = Some(Arc::new(RwLock::new(ix)));
     slot.building = still_building;
     slot.error = None;
@@ -251,9 +288,19 @@ async fn watch(s: Arc<PanState>) {
 /// which is what tells an open page to reload. An image the index has never
 /// seen means the listing itself is out of date: rebuild.
 async fn take_changes(s: &Arc<PanState>, store: &str, since: &str) {
-    let Ok((rows, snapshot)) = s.pand.changed(store, since).await else { return };
-    let Some(slot) = s.slots.lock().unwrap().get(store).and_then(|x| x.index.clone()) else { return };
-    let pending: HashSet<String> = s.queue.pending_for(store).into_iter().map(|(id, _)| id).collect();
+    reading(s, store, true);
+    let answer = s.pand.changed(store, since).await;
+    // Marks made while pand was answering win over its answer, as do marks
+    // it has not been handed yet.
+    let (slot, mut pending) = {
+        let mut slots = s.slots.lock().unwrap();
+        let x = slots.entry(store.to_string()).or_default();
+        let during: HashSet<String> = x.during.keys().cloned().collect();
+        x.end_read();
+        (x.index.clone(), during)
+    };
+    let (Ok((rows, snapshot)), Some(slot)) = (answer, slot) else { return };
+    pending.extend(s.queue.pending_for(store).into_iter().map(|(id, _)| id));
     let mut unknown = false;
     {
         let mut ix = slot.write().unwrap();
@@ -468,11 +515,17 @@ async fn api_marks(State(s): S, AxPath(store): AxPath<String>, Json(b): Json<Mar
         }
     }
     let m = Mark { rating: b.rating, flag: b.flag };
-    let slots = s.slots.lock().unwrap();
-    let ix = slots.get(&store).and_then(|x| x.index.clone());
+    let mut slots = s.slots.lock().unwrap();
+    let slot = slots.get_mut(&store);
+    let ix = slot.as_ref().and_then(|x| x.index.clone());
+    let mut during = slot.filter(|x| x.readers > 0).map(|x| &mut x.during);
     for id in &b.ids {
         if let Err(e) = s.queue.push(&store, id, m) {
             return err(StatusCode::INTERNAL_SERVER_ERROR, format!("could not write the save queue: {e}"));
+        }
+        if let Some(d) = during.as_deref_mut() {
+            let merged = d.get(id).copied().unwrap_or_default().then(m);
+            d.insert(id.clone(), merged);
         }
         if let Some(ix) = &ix {
             apply(&mut ix.write().unwrap(), id, m);
