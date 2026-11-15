@@ -19,6 +19,7 @@
     [['P', 'X', 'U'], 'pick / reject / no flag'],
     [['⇧ + mark'], 'mark, then next'],
     [['=', '-'], 'bigger / smaller'],
+    [['S'], 'SAM 3 regions on / off'],
     [['Tab', '⇧Tab'], 'hide side panels / all'],
   ]
   const VIDEOS: [string[], string][] = [

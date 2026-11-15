@@ -13,6 +13,7 @@
   import { when, count, localName, namespaceOf, prefixOf } from './format'
   import Section from './Section.svelte'
   import Copy from './Copy.svelte'
+  import type { Snippet } from 'svelte'
 
   interface Props {
     store: string | null
@@ -20,8 +21,10 @@
     cursor: number
     set: string | null
     onset: (set: string | null) => void
+    /** Drawn after the texts: the SAM 3 section. */
+    extra?: Snippet
   }
-  let { store, images, cursor, set, onset }: Props = $props()
+  let { store, images, cursor, set, onset, extra }: Props = $props()
 
   const id = $derived(images && cursor >= 0 && cursor < images.ids.length ? images.ids[cursor] : null)
   let facts = $state<Facts | null>(null)
@@ -156,6 +159,8 @@
       {/each}
       {#if !texts.length}<p class="empty pad">no caption or prompt on this image</p>{/if}
     {/if}
+
+    {@render extra?.()}
 
     <Section key="sets" title="sets" aside={sets ? count(sets.length) : null}>
       {#if sets === null}

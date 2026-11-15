@@ -6,18 +6,23 @@
   // held down faster than images can arrive, the thumbnail is shown in the
   // meantime, scaled up, and the full image replaces it the moment it is
   // ready, unless the cursor has already moved on.
-  import type { Images } from './api'
+  import type { Images, Regions } from './api'
   import { thumbUrl } from './api'
   import * as pixels from './pixels'
   import Badge from './Badge.svelte'
+  import SegOverlay from './SegOverlay.svelte'
 
   interface Props {
     images: Images
     cursor: number
     dir: number
     onclose: () => void
+    /** SAM 3's regions for the image shown, when the overlay is on. */
+    regions?: Regions | null
+    segHover?: string | null
+    segOnly?: string | null
   }
-  let { images, cursor, dir, onclose }: Props = $props()
+  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null }: Props = $props()
 
   let frame = $state<HTMLDivElement | null>(null)
   let sharp = $state(false)
@@ -61,6 +66,9 @@
 
 <div class="loupe" ondblclick={onclose} role="presentation">
   <div class="frame" class:soft={!sharp} bind:this={frame}></div>
+  {#if regions && regions.id === images.ids[cursor]}
+    <SegOverlay {regions} hover={segHover} only={segOnly} />
+  {/if}
   {#if cursor >= 0 && cursor < images.ids.length}
     <Badge rating={images.rating[cursor]} flag={images.flag[cursor]} big />
   {/if}

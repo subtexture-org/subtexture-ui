@@ -15,7 +15,9 @@
   import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, getVideos, mark } from './api'
+  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark } from './api'
+  import type { Regions } from './api'
+  import SegPanel from './SegPanel.svelte'
   import type { Store, IndexState, Images, Health, Videos } from './api'
   import { count } from './format'
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
@@ -55,6 +57,31 @@
   let imagesError = $state<string | null>(null)
   let cursor = $state(0)
   let mode = $state<'grid' | 'loupe'>('grid')
+
+  // SAM 3's regions over the loupe, on S (goodlux, 2026-11-15). The choice
+  // is remembered. Regions are asked for once the cursor rests, and kept
+  // for the last images seen so stepping back is free.
+  let seg = $state(readSeg())
+  function readSeg(): boolean {
+    try {
+      return localStorage.getItem('pan.seg') === '1'
+    } catch {
+      return false
+    }
+  }
+  function toggleSeg() {
+    seg = !seg
+    try {
+      localStorage.setItem('pan.seg', seg ? '1' : '0')
+    } catch {}
+    if (!seg) segOnly = null
+  }
+  let regions = $state<Regions | null>(null)
+  let regionsError = $state<string | null>(null)
+  let regionsLoading = $state(false)
+  let segHover = $state<string | null>(null)
+  let segOnly = $state<string | null>(null)
+  const regionCache = new Map<string, Regions>()
   // Panels that can be put away: the two sides and the filmstrip. Each is
   // remembered across reloads.
   // The photo and video filmstrips are put away separately: hiding one
@@ -529,12 +556,49 @@
     else if (e.key === 'PageUp' && mode === 'grid') move(cursor - cols * 4)
     else if (e.key === 'Enter' || e.key === ' ') mode = mode === 'grid' ? 'loupe' : 'grid'
     else if (e.code === 'KeyE') mode = 'loupe'
+    else if (e.code === 'KeyS' && !adv) toggleSeg()
     else if (e.key === 'Escape' || e.code === 'KeyG') mode = 'grid'
     else if (e.key === '=' || e.key === '+') setSize(size + 40)
     else if (e.key === '-' || e.key === '_') setSize(size - 40)
     else handled = false
     if (handled) e.preventDefault()
   }
+
+  $effect(() => {
+    const st = current?.id
+    const id = kind === 'photos' && images ? images.ids[cursor] : undefined
+    regionsError = null
+    if (!seg || !st || !id) {
+      regions = null
+      return
+    }
+    const hit = regionCache.get(id)
+    if (hit) {
+      regions = hit
+      return
+    }
+    regions = null
+    regionsLoading = true
+    const t = setTimeout(() => {
+      getRegions(st, id).then(
+        (r) => {
+          regionCache.set(id, r)
+          if (regionCache.size > 200) regionCache.delete(regionCache.keys().next().value!)
+          if (images?.ids[cursor] === id) {
+            regions = r
+            regionsLoading = false
+          }
+        },
+        (e) => {
+          if (images?.ids[cursor] === id) {
+            regionsError = (e as Error).message
+            regionsLoading = false
+          }
+        },
+      )
+    }, 120)
+    return () => clearTimeout(t)
+  })
 
   const tally = $derived.by(() => {
     const images = loaded
@@ -662,7 +726,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>
@@ -675,7 +739,20 @@
       {#if kind === 'videos'}
         <VideoInfo video={vhere} sets={videos?.sets ?? []} {vset} onvset={openVideos} onstill={openStill} />
       {:else}
-        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet} />
+        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet}>
+          {#snippet extra()}
+            <SegPanel
+              on={seg}
+              {regions}
+              loading={regionsLoading}
+              error={regionsError}
+              only={segOnly}
+              ontoggle={toggleSeg}
+              onhover={(l) => (segHover = l)}
+              onsolo={(l) => (segOnly = l)}
+            />
+          {/snippet}
+        </Inspector>
       {/if}
     </div>
     <button class="edge edge-right" onclick={() => setPanels({ right: !panels.right })} title="{panels.right ? 'hide' : 'show'} the right panel (Tab: both sides)">

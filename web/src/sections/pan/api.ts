@@ -90,6 +90,34 @@ export function mark(store: string, ids: string[], m: { rating?: number; flag?: 
   })
 }
 
+/** What SAM 3 found in one image (pand's segment stage), in image pixels. */
+export interface Region {
+  id: string
+  label: string
+  score: number | null
+  bbox: [number, number, number, number] | null
+  polygon: [number, number][]
+}
+export interface Regions {
+  id: string
+  width: number | null
+  height: number | null
+  segmented: boolean
+  model: string | null
+  produced: string | null
+  asked: string[]
+  min_confidence: number | null
+  regions: Region[]
+}
+export const getRegions = (store: string, id: string) => json<Regions>(`/api/pan/stores/${store}/regions/${id}`)
+
+/** One steady colour per noun, so "leaf" is the same green on every image. */
+export function labelHue(label: string): number {
+  let h = 0
+  for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0
+  return h % 360
+}
+
 export const thumbUrl = (id: string) => `/api/pan/thumb/${id}`
 export const mediaUrl = (id: string) => `/api/pan/media/${id}`
 
