@@ -86,6 +86,7 @@ later, and marks made anywhere else show up within a minute.
 | `Shift` + `↓` | one star less; an unrated image gets 3, average. Stops at 1; `0` clears |
 | `Shift` + any mark | mark, then move to the next image |
 | `=` `-` | bigger / smaller thumbnails |
+| `S` | SAM 3's regions on / off: outlines over the full-size image, and a list in the right panel of each noun SAM 3 was asked for and how many it found. Point at a noun to light it; click it to show it alone |
 | `Tab` | hide / show both side panels |
 | `Shift` + `Tab` | hide / show every panel, filmstrip included |
 
