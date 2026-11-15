@@ -147,9 +147,15 @@ async fn api_sections(State(s): S) -> Response {
     Json(json!({ "pan": pan, "ravel": ravel, "gitlex": gitlex })).into_response()
 }
 
+/// The page and its files keep the same names from build to build, so the
+/// browser must ask each time whether it has the latest: otherwise a
+/// reload after a rebuild can mix a new page with an old script, half an
+/// app (goodlux saw it, 2026-11-15). Everything is local; asking is free.
+const NO_CACHE: &str = "no-cache, must-revalidate";
+
 async fn index(State(s): S) -> Response {
     match std::fs::read_to_string(s.web_dir.join("index.html")) {
-        Ok(html) => Html(html).into_response(),
+        Ok(html) => ([(header::CACHE_CONTROL, NO_CACHE)], Html(html)).into_response(),
         Err(_) => Html(format!(
             "<pre style=\"font:14px ui-monospace,monospace;padding:2rem\">\
              subtexture-ui is running, but the frontend is not built.\n\n\
@@ -183,7 +189,7 @@ async fn static_asset(State(s): S, AxPath(asset): AxPath<String>) -> Response {
         _ => "application/octet-stream",
     };
     match std::fs::read(&canon) {
-        Ok(bytes) => ([(header::CONTENT_TYPE, ct)], bytes).into_response(),
+        Ok(bytes) => ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, NO_CACHE)], bytes).into_response(),
         Err(_) => err(StatusCode::NOT_FOUND, "not found"),
     }
 }
