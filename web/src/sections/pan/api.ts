@@ -111,6 +111,9 @@ export interface Regions {
 }
 export const getRegions = (store: string, id: string) => json<Regions>(`/api/pan/stores/${store}/regions/${id}`)
 
+/** Past this many regions the overlay labels only the word in focus. */
+export const SEG_BUSY = 40
+
 /** One steady colour per noun, so "leaf" is the same green on every image. */
 export function labelHue(label: string): number {
   let h = 0

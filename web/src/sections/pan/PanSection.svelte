@@ -15,7 +15,7 @@
   import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark } from './api'
+  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, SEG_BUSY } from './api'
   import type { Regions } from './api'
   import SegPanel from './SegPanel.svelte'
   import type { Store, IndexState, Images, Health, Videos } from './api'
@@ -231,8 +231,11 @@
     }
   }
 
-  function openVideos(s: string | null) {
-    const keep = vhere?.id ?? null
+  /** Open a video set, or All videos. From the left rail it starts at the
+   *  top, the newest clip (goodlux, 2026-11-15: All videos must open on the
+   *  latest); from a clip's own panel it stays on that clip. */
+  function openVideos(s: string | null, top = false) {
+    const keep = top ? null : (vhere?.id ?? null)
     kind = 'videos'
     vset = s
     playing = false
@@ -689,6 +692,15 @@
         saved
       {/if}
     </span>
+    <!-- Always here, so it is never hunted for: not in a panel that moves
+         with the image's text or hides with the panel (goodlux, 2026-11-15). -->
+    <button
+      class="segbtn"
+      class:on={seg && kind === 'photos'}
+      disabled={kind !== 'photos'}
+      onclick={toggleSeg}
+      title={kind === 'photos' ? `SAM 3's regions over the full-size image: ${seg ? 'on' : 'off'} (S)` : 'SAM 3 regions are for photos'}
+    >SAM 3 overlay</button>
     {@render nav()}
   </header>
 
@@ -696,7 +708,7 @@
       {panels.left ? '◂' : '▸'}
     </button>
     <div class="left">
-      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={openVideos} />
+      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} />
     </div>
 
     <main>
@@ -747,7 +759,7 @@
               loading={regionsLoading}
               error={regionsError}
               only={segOnly}
-              ontoggle={toggleSeg}
+              busy={SEG_BUSY}
               onhover={(l) => (segHover = l)}
               onsolo={(l) => (segOnly = l)}
             />
@@ -801,6 +813,8 @@
   .brand, .storename { font-family: var(--display); font-size: 1.05rem; }
   .setname { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
   .meta { font-size: 0.75rem; color: var(--ink-soft); }
+  .segbtn { font-size: 0.72rem; padding: 0.12rem 0.5rem; white-space: nowrap; }
+  .segbtn.on { background: var(--sel); color: var(--sel-ink); border-color: var(--ink-soft); }
   .save { flex: 1; text-align: right; font-size: 0.75rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
 
   .left { grid-column: 2; grid-row: 2 / 4; min-height: 0; overflow: hidden; }

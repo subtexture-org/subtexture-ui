@@ -143,6 +143,7 @@
         <span>{images.flag[cursor] > 0 ? 'picked' : images.flag[cursor] < 0 ? 'rejected' : 'no flag'}</span>
       </p>
     </header>
+    {@render extra?.()}
 
     {#if error}
       <p class="warn pad">{error}</p>
@@ -159,8 +160,6 @@
       {/each}
       {#if !texts.length}<p class="empty pad">no caption or prompt on this image</p>{/if}
     {/if}
-
-    {@render extra?.()}
 
     <Section key="sets" title="sets" aside={sets ? count(sets.length) : null}>
       {#if sets === null}

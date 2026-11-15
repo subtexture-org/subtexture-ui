@@ -4,7 +4,7 @@
   // own pixel size as its coordinate space and fits the frame the way the
   // image does, so an outline lands on the thing it outlines at any size.
   import type { Regions } from './api'
-  import { labelHue } from './api'
+  import { labelHue, SEG_BUSY } from './api'
 
   interface Props {
     regions: Regions
@@ -25,7 +25,7 @@
   const focus = $derived(over ? (regions.regions.find((r) => r.id === over)?.label ?? null) : hover)
   // On a busy image the labels bury the picture: past this many, only the
   // noun pointed at or picked is labelled; the outlines stay.
-  const BUSY = 40
+  const BUSY = SEG_BUSY
   const labelAll = $derived(shown.length <= BUSY)
 </script>
 

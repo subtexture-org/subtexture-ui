@@ -1,6 +1,6 @@
 <script lang="ts">
-  // SAM 3 in the right panel: each noun it was asked to find and how many
-  // of it were found, so a miss is as visible as a hit. Pointing at a noun
+  // SAM 3 in the right panel, under the image's name so it never moves:
+  // each noun it was asked to find and how many of it were found, so a miss is as visible as a hit. Pointing at a noun
   // lights its outlines on the loupe; clicking it shows that noun alone.
   import type { Regions } from './api'
   import { labelHue } from './api'
@@ -12,21 +12,29 @@
     loading: boolean
     error: string | null
     only: string | null
-    ontoggle: () => void
+    /** Past this many regions the overlay labels only the word in focus. */
+    busy: number
     onhover: (label: string | null) => void
     onsolo: (label: string | null) => void
   }
-  let { on, regions, loading, error, only, ontoggle, onhover, onsolo }: Props = $props()
+  let { on, regions, loading, error, only, busy, onhover, onsolo }: Props = $props()
 
-  interface Noun { label: string; n: number; best: number | null; asked: boolean }
+  interface Noun { label: string; n: number; lo: number | null; best: number | null; asked: boolean }
+  function range(x: Noun): string {
+    if (x.best == null) return ''
+    const lo = (x.lo ?? x.best).toFixed(2)
+    const hi = x.best.toFixed(2)
+    return lo === hi ? hi : `${lo}–${hi}`
+  }
   const nouns = $derived.by<Noun[]>(() => {
     if (!regions) return []
     const by = new Map<string, Noun>()
-    for (const a of regions.asked) by.set(a, { label: a, n: 0, best: null, asked: true })
+    for (const a of regions.asked) by.set(a, { label: a, n: 0, lo: null, best: null, asked: true })
     for (const r of regions.regions) {
-      const x = by.get(r.label) ?? { label: r.label, n: 0, best: null, asked: false }
+      const x = by.get(r.label) ?? { label: r.label, n: 0, lo: null, best: null, asked: false }
       x.n++
       if (r.score != null && (x.best == null || r.score > x.best)) x.best = r.score
+      if (r.score != null && (x.lo == null || r.score < x.lo)) x.lo = r.score
       by.set(r.label, x)
     }
     // Found first, most first; then what was asked for and not found.
@@ -34,12 +42,9 @@
   })
 </script>
 
-<Section key="sam3" title="SAM 3" aside={regions?.segmented ? `${regions.regions.length} regions` : null}>
-  <button class="toggle" class:active={on} onclick={ontoggle} title="draw SAM 3's regions on the full-size image (S)">
-    {on ? 'overlay on' : 'overlay off'} <kbd>S</kbd>
-  </button>
+<Section key="sam3" title="SAM 3" aside={!on ? 'off' : regions?.segmented ? `${regions.regions.length} regions` : null} closed>
   {#if !on}
-    <p class="empty">Press S to see what SAM 3 found.</p>
+    <p class="empty">The overlay is off. Turn it on with SAM 3 overlay at the top, or S.</p>
   {:else if error}
     <p class="warn">{error}</p>
   {:else if !regions}
@@ -48,8 +53,9 @@
     <p class="empty">SAM 3 has not looked at this image yet.</p>
   {:else}
     <p class="meta">
-      {regions.model ?? 'segment'}{#if regions.min_confidence != null} · kept at {regions.min_confidence} or more{/if}{#if regions.produced}
-        · {regions.produced.slice(0, 10)}{/if}
+      Pan asks SAM 3 to find each object the caption model listed, plus person and face. Each row: how many it found,
+      and the range of its confidence scores (0 to 1; below {regions.min_confidence ?? 0.4} is thrown away).
+      {#if regions.regions.length > busy}Too many to label at once: point at a word to label it.{/if}
     </p>
     <ul onpointerleave={() => onhover(null)}>
       {#each nouns as x (x.label)}
@@ -60,23 +66,22 @@
             disabled={!x.n}
             onpointerenter={() => x.n && onhover(x.label)}
             onclick={() => onsolo(only === x.label ? null : x.label)}
-            title={x.n ? (only === x.label ? 'show every noun again' : `show only ${x.label}`) : 'asked for, not found'}
+            title={x.n ? (only === x.label ? 'show every word again' : `show only ${x.label}`) : 'asked for, none found'}
           >
             <span class="dot" style="background: hsl({labelHue(x.label)} 90% 62%)"></span>
             <span class="l">{x.label}</span>
-            <span class="n">{x.n ? x.n : 'not found'}{#if x.best != null}<span class="s">&nbsp;· best {x.best.toFixed(2)}</span>{/if}</span>
+            <span class="n">
+              {#if x.n}{x.n} found<span class="s">&nbsp;· {range(x)}</span>{:else}asked, none found{/if}
+            </span>
           </button>
         </li>
       {/each}
     </ul>
-    {#if only}<button class="more" onclick={() => onsolo(null)}>show every noun</button>{/if}
+    {#if only}<button class="more" onclick={() => onsolo(null)}>show every word</button>{/if}
   {/if}
 </Section>
 
 <style>
-  .toggle { font-size: 0.72rem; padding: 0.15rem 0.45rem; margin-bottom: 0.4rem; }
-  .toggle.active { background: var(--sel); color: var(--sel-ink); }
-  kbd { font-family: var(--mono); font-size: 0.62rem; border: 1px solid var(--rule-strong); padding: 0 0.2rem; }
   .meta { font-size: 0.72rem; color: var(--ink-faint); margin: 0 0 0.3rem; }
   ul { list-style: none; margin: 0; padding: 0; }
   li button {
