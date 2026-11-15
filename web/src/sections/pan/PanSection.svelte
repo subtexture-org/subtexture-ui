@@ -57,13 +57,15 @@
   let mode = $state<'grid' | 'loupe'>('grid')
   // Panels that can be put away: the two sides and the filmstrip. Each is
   // remembered across reloads.
-  type Panels = { left: boolean; right: boolean; film: boolean }
+  // The photo and video filmstrips are put away separately: hiding one
+  // must not hide the other (goodlux, 2026-11-15).
+  type Panels = { left: boolean; right: boolean; film: boolean; vfilm: boolean }
   let panels = $state<Panels>(readPanels())
   function readPanels(): Panels {
     try {
-      return { left: true, right: true, film: true, ...JSON.parse(localStorage.getItem('pan.panels') ?? '{}') }
+      return { left: true, right: true, film: true, vfilm: true, ...JSON.parse(localStorage.getItem('pan.panels') ?? '{}') }
     } catch {
-      return { left: true, right: true, film: true }
+      return { left: true, right: true, film: true, vfilm: true }
     }
   }
   function setPanels(p: Partial<Panels>) {
@@ -74,11 +76,13 @@
   }
   /** Tab: both sides away, or both back. Shift+Tab: the same, filmstrip too. */
   function togglePanels(all: boolean) {
-    const anyOpen = panels.left || panels.right || (all && panels.film)
-    setPanels(all ? { left: !anyOpen, right: !anyOpen, film: !anyOpen } : { left: !anyOpen, right: !anyOpen })
+    const anyOpen = panels.left || panels.right || (all && filmOn)
+    setPanels(all ? { left: !anyOpen, right: !anyOpen, [filmKey]: !anyOpen } : { left: !anyOpen, right: !anyOpen })
   }
+  const filmKey = $derived(kind === 'videos' ? 'vfilm' : 'film')
+  const filmOn = $derived(panels[filmKey])
   const filmEdge = $derived(kind === 'photos' ? mode === 'loupe' : playing)
-  const filmShown = $derived(panels.film && filmEdge)
+  const filmShown = $derived(filmOn && filmEdge)
   let dir = $state(1)
   let cols = $state(1)
   let size = $state(readSize())
@@ -637,8 +641,8 @@
         {#if filmShown && kind === 'videos'}<Filmstrip images={vstrip} cursor={vcursor} onpick={vmove} />
         {:else if filmShown && images}<Filmstrip {images} {cursor} onpick={move} />{/if}
       </div>
-      <button class="edge edge-bottom" onclick={() => setPanels({ film: !panels.film })} title="{panels.film ? 'hide' : 'show'} the filmstrip (Shift+Tab: all panels)">
-        {panels.film ? '▾' : '▴'}
+      <button class="edge edge-bottom" onclick={() => setPanels({ [filmKey]: !filmOn })} title="{filmOn ? 'hide' : 'show'} the filmstrip (Shift+Tab: all panels)">
+        {filmOn ? '▾' : '▴'}
       </button>
     {/if}
 </div>
