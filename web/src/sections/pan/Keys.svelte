@@ -20,6 +20,7 @@
     [['⇧ + mark'], 'mark, then next'],
     [['=', '-'], 'bigger / smaller'],
     [['S'], 'SAM 3 regions on / off'],
+    [['O'], 'pose skeletons on / off'],
     [['T'], 'render request and caption on / off'],
     [['⇧T'], 'colour its nouns, verbs, adjectives'],
     [['Tab', '⇧Tab'], 'hide side panels / all'],

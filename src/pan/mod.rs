@@ -9,6 +9,7 @@
 mod index;
 mod pand;
 mod queue;
+mod poses;
 mod regions;
 mod videos;
 
@@ -127,6 +128,7 @@ pub fn router(state: Arc<PanState>) -> Router {
         .route("/stores/{store}/sets-of/{id}", get(api_sets_of))
         .route("/stores/{store}/videos", get(api_videos))
         .route("/stores/{store}/regions/{id}", get(api_regions))
+        .route("/stores/{store}/poses/{id}", get(api_poses))
         .route("/thumb/{id}", get(api_thumb))
         .route("/media/{id}", get(api_media))
         .route("/facts/{id}", get(api_facts))
@@ -641,6 +643,19 @@ async fn api_regions(State(s): S, AxPath((store, id)): AxPath<(String, String)>)
         }
     }
     match regions::of(&s.pand, &store, &id).await {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => err(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+/// The people the pose stage found in one image, for the loupe's overlay.
+async fn api_poses(State(s): S, AxPath((store, id)): AxPath<(String, String)>) -> Response {
+    for x in [&store, &id] {
+        if let Err(r) = check(x) {
+            return r;
+        }
+    }
+    match poses::of(&s.pand, &store, &id).await {
         Ok(r) => Json(r).into_response(),
         Err(e) => err(StatusCode::BAD_GATEWAY, e),
     }

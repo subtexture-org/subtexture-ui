@@ -12,6 +12,7 @@
   import Badge from './Badge.svelte'
   import SegOverlay from './SegOverlay.svelte'
   import TextOverlay from './TextOverlay.svelte'
+  import PoseOverlay from './PoseOverlay.svelte'
 
   interface Props {
     images: Images
@@ -25,8 +26,10 @@
     /** The asked-for and seen texts over the image, at this strength; null is off. */
     textOpacity?: number | null
     textColour?: boolean
+    /** The store to ask for skeletons, when the pose overlay is on. */
+    poseStore?: string | null
   }
-  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null, textColour = true }: Props = $props()
+  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null, textColour = true, poseStore = null }: Props = $props()
 
   let frame = $state<HTMLDivElement | null>(null)
   let sharp = $state(false)
@@ -72,6 +75,9 @@
   <div class="frame" class:soft={!sharp} bind:this={frame}></div>
   {#if regions && regions.id === images.ids[cursor]}
     <SegOverlay {regions} hover={segHover} only={segOnly} />
+  {/if}
+  {#if poseStore}
+    <PoseOverlay store={poseStore} id={images.ids[cursor] ?? null} />
   {/if}
   {#if textOpacity != null}
     <TextOverlay id={images.ids[cursor] ?? null} opacity={textOpacity} colour={textColour} />

@@ -97,6 +97,21 @@
       localStorage.setItem('pan.textColour', text.colour ? '1' : '0')
     } catch {}
   }
+  // The pose stage's skeletons over the loupe, on O (goodlux, 2026-11-17).
+  let pose = $state(readPose())
+  function readPose(): boolean {
+    try {
+      return localStorage.getItem('pan.pose') === '1'
+    } catch {
+      return false
+    }
+  }
+  function togglePose() {
+    pose = !pose
+    try {
+      localStorage.setItem('pan.pose', pose ? '1' : '0')
+    } catch {}
+  }
   let regions = $state<Regions | null>(null)
   let regionsError = $state<string | null>(null)
   let regionsLoading = $state(false)
@@ -605,6 +620,7 @@
     else if (e.key === 'Enter' || e.key === ' ') mode = mode === 'grid' ? 'loupe' : 'grid'
     else if (e.code === 'KeyE') mode = 'loupe'
     else if (e.code === 'KeyS' && !adv) toggleSeg()
+    else if (e.code === 'KeyO' && !adv) togglePose()
     // Shift-T: the words' colours on or off, turning the overlay on if needed.
     else if (e.code === 'KeyT') adv ? setText(text.on ? { colour: !text.colour } : { on: true, colour: true }) : setText({ on: !text.on })
     else if (e.key === 'Escape' || e.code === 'KeyG') mode = 'grid'
@@ -750,6 +766,13 @@
     >SAM 3 overlay</button>
     <button
       class="segbtn"
+      class:on={pose && kind === 'photos'}
+      disabled={kind !== 'photos'}
+      onclick={togglePose}
+      title={kind === 'photos' ? `the pose stage's skeletons over the full-size image: ${pose ? 'on' : 'off'} (O)` : 'the pose overlay is for photos'}
+    >pose overlay</button>
+    <button
+      class="segbtn"
       class:on={text.on && kind === 'photos'}
       disabled={kind !== 'photos'}
       onclick={() => setText({ on: !text.on })}
@@ -805,7 +828,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} poseStore={pose ? (current?.id ?? null) : null} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>

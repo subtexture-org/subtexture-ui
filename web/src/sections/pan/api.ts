@@ -166,6 +166,18 @@ export function callerLine(c: Health['caller']): string | null {
   return actor ? `${short} via ${actor}` : short
 }
 
+/** The people pand's pose stage found in one image: x, y, score per
+ *  keypoint, in image pixels and the model's order. */
+export interface Poses {
+  id: string
+  width: number | null
+  height: number | null
+  posed: boolean
+  model: string | null
+  people: { id: string; points: [number, number, number][] }[]
+}
+export const getPoses = (store: string, id: string) => json<Poses>(`/api/pan/stores/${store}/poses/${id}`)
+
 export const getRegions = (store: string, id: string) => json<Regions>(`/api/pan/stores/${store}/regions/${id}`)
 
 /** Past this many regions the overlay labels only the word in focus. */
