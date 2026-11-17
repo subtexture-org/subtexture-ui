@@ -9,7 +9,7 @@
   // facts are there for every image. Description and Generation appear only
   // when the image has facts of that kind.
   import type { Facts, Images, SetInfo } from './api'
-  import { getFacts, getSetsOf } from './api'
+  import { factsOf, getSetsOf } from './api'
   import { when, count, localName, namespaceOf, prefixOf } from './format'
   import Section from './Section.svelte'
   import Copy from './Copy.svelte'
@@ -51,7 +51,7 @@
     facts = null
     sets = null
     const t = setTimeout(() => {
-      Promise.all([getFacts(want), getSetsOf(st, want).then((r) => r.sets, () => null)]).then(
+      Promise.all([factsOf(want), getSetsOf(st, want).then((r) => r.sets, () => null)]).then(
         ([f, s]) => {
           if (cache.size > 500) cache.clear()
           cache.set(key, { facts: f, sets: s })

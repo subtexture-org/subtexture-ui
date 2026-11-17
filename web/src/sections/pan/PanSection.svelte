@@ -76,6 +76,25 @@
     } catch {}
     if (!seg) segOnly = null
   }
+  // The render request and the caption, side by side over the loupe, on T,
+  // with a slider for how strongly they sit there (goodlux, 2026-11-17).
+  // Both are remembered.
+  let text = $state(readText())
+  function readText(): { on: boolean; opacity: number } {
+    try {
+      const o = Number(localStorage.getItem('pan.textOpacity'))
+      return { on: localStorage.getItem('pan.text') === '1', opacity: o >= 0.15 && o <= 1 ? o : 0.5 }
+    } catch {
+      return { on: false, opacity: 0.5 }
+    }
+  }
+  function setText(t: Partial<{ on: boolean; opacity: number }>) {
+    text = { ...text, ...t }
+    try {
+      localStorage.setItem('pan.text', text.on ? '1' : '0')
+      localStorage.setItem('pan.textOpacity', String(text.opacity))
+    } catch {}
+  }
   let regions = $state<Regions | null>(null)
   let regionsError = $state<string | null>(null)
   let regionsLoading = $state(false)
@@ -584,6 +603,7 @@
     else if (e.key === 'Enter' || e.key === ' ') mode = mode === 'grid' ? 'loupe' : 'grid'
     else if (e.code === 'KeyE') mode = 'loupe'
     else if (e.code === 'KeyS' && !adv) toggleSeg()
+    else if (e.code === 'KeyT' && !adv) setText({ on: !text.on })
     else if (e.key === 'Escape' || e.code === 'KeyG') mode = 'grid'
     else if (e.key === '=' || e.key === '+') setSize(size + 40)
     else if (e.key === '-' || e.key === '_') setSize(size - 40)
@@ -725,6 +745,26 @@
       onclick={toggleSeg}
       title={kind === 'photos' ? `SAM 3's regions over the full-size image: ${seg ? 'on' : 'off'} (S)` : 'SAM 3 regions are for photos'}
     >SAM 3 overlay</button>
+    <button
+      class="segbtn"
+      class:on={text.on && kind === 'photos'}
+      disabled={kind !== 'photos'}
+      onclick={() => setText({ on: !text.on })}
+      title={kind === 'photos' ? `what was asked for and what was seen, over the full-size image: ${text.on ? 'on' : 'off'} (T)` : 'the text overlay is for photos'}
+    >text overlay</button>
+    <input
+      class="textdial"
+      type="range"
+      min="0.15"
+      max="1"
+      step="0.05"
+      value={text.opacity}
+      disabled={kind !== 'photos'}
+      oninput={(e) => setText({ opacity: Number(e.currentTarget.value) })}
+      onchange={(e) => e.currentTarget.blur()}
+      title="how strongly the text overlay shows: {Math.round(text.opacity * 100)}%"
+      aria-label="text overlay strength"
+    />
     {@render nav()}
   </header>
 
@@ -762,7 +802,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>
@@ -838,6 +878,7 @@
   .setname { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
   .meta { font-size: 0.75rem; color: var(--ink-soft); }
   .segbtn { font-size: 0.72rem; padding: 0.12rem 0.5rem; white-space: nowrap; }
+  .textdial { width: 4.5rem; align-self: center; margin-left: -0.5rem; accent-color: #4dff88; }
   .segbtn.on { background: var(--sel); color: var(--sel-ink); border-color: var(--ink-soft); }
   .save { flex: 1; text-align: right; font-size: 0.75rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
 

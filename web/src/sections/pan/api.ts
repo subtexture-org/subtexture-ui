@@ -82,6 +82,20 @@ export const getIndex = (store: string) => json<IndexState>(`/api/pan/stores/${s
 export const getImages = (store: string, set: string | null) =>
   json<Images>(`/api/pan/stores/${store}/images${set ? `?set=${encodeURIComponent(set)}` : ''}`)
 export const getFacts = (id: string) => json<Facts>(`/api/pan/facts/${id}`)
+/** An image's facts, asked for once however many parts of the page want
+ *  them: the panel and the text overlay show the same image. A failed
+ *  answer is not kept. */
+const factsMemo = new Map<string, Promise<Facts>>()
+export function factsOf(id: string): Promise<Facts> {
+  let p = factsMemo.get(id)
+  if (!p) {
+    p = getFacts(id)
+    if (factsMemo.size > 500) factsMemo.clear()
+    factsMemo.set(id, p)
+    p.catch(() => factsMemo.get(id) === p && factsMemo.delete(id))
+  }
+  return p
+}
 /** The sets of the store that hold this image, newest set first. */
 export const getSetsOf = (store: string, id: string) =>
   json<{ id: string; sets: SetInfo[] }>(`/api/pan/stores/${store}/sets-of/${id}`)
