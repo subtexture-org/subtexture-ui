@@ -4,8 +4,8 @@
   // right, each under the name it already has, whole, so the two can be compared against
   // the picture without scrolling a panel. The letters are sized so both
   // fit the stage; only a very long text scrolls.
-  import type { Facts } from './api'
-  import { factsOf } from './api'
+  import type { Facts, Regions } from './api'
+  import { factsOf, labelHue } from './api'
   import { localName } from './format'
   import type { Word } from './pos'
   import { tag, tagged } from './pos'
@@ -16,8 +16,15 @@
     opacity: number
     /** Nouns, verbs and adjectives each in their own colour. */
     colour: boolean
+    /** SAM 3's regions, when its overlay is on: a word SAM 3 was asked to
+     *  find then takes its outline's colour, and pointing at the word
+     *  lights the outline (Selkie's idea, 2026-11-17). */
+    regions?: Regions | null
+    segOnly?: string | null
+    onseghover?: (label: string | null) => void
+    onsegsolo?: (label: string | null) => void
   }
-  let { id, opacity, colour }: Props = $props()
+  let { id, opacity, colour, regions = null, segOnly = null, onseghover, onsegsolo }: Props = $props()
 
   let facts = $state<Facts | null>(null)
   let error = $state<string | null>(null)
@@ -68,7 +75,7 @@
   // then, and with colours off, the paragraph is drawn plain.
   let words = $state<Record<string, Word[]>>({})
   $effect(() => {
-    if (!colour) return
+    if (!colour && !regions) return
     for (const p of [...askedParts, ...seenParts, ...(short ? [{ body: short }] : [])]) {
       const b = p.body
       if (!b || words[b]) continue
@@ -77,6 +84,42 @@
       else tag(b).then((w) => (words[b] = w), () => {})
     }
   })
+
+  // SAM 3's nouns by their bare form, each with whether it found any.
+  const bare = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, '').trim()
+  const single = (s: string) => s.replace(/(ches|shes|sses|xes)$/, (m) => m.slice(0, -2)).replace(/ies$/, 'y').replace(/([^s])s$/, '$1')
+  const nouns = $derived.by(() => {
+    const m = new Map<string, { label: string; found: boolean }>()
+    if (!regions || regions.id !== id) return m
+    const found = new Set(regions.regions.map((r) => r.label))
+    for (const l of new Set([...regions.asked, ...found])) m.set(single(bare(l)), { label: l, found: found.has(l) })
+    return m
+  })
+  const longest = $derived(Math.max(1, ...[...nouns.keys()].map((k) => k.split(' ').length)))
+  interface Linked extends Word {
+    label?: string
+    found?: boolean
+  }
+  /** The words, with each run that names one of SAM 3's nouns marked, the
+   *  longest name first ("concrete slab" before "slab"). */
+  function linked(ws: Word[]): Linked[] {
+    if (!nouns.size) return ws
+    const out: Linked[] = ws.map((w) => ({ ...w }))
+    for (let i = 0; i < out.length; i++) {
+      for (let n = Math.min(longest, out.length - i); n >= 1; n--) {
+        const run = out.slice(i, i + n)
+        // A run stops at a full stop or comma: "path. Moss" is two things.
+        if (run.slice(0, -1).some((w) => /[.,;:!?]/.test(w.post))) continue
+        const key = run.map((w) => bare(w.text)).join(' ')
+        const hit = nouns.get(single(key)) ?? nouns.get(key)
+        if (!hit) continue
+        for (const w of run) Object.assign(w, hit)
+        i += n - 1
+        break
+      }
+    }
+    return out
+  }
 
   // Letter size from the room there is: a column's area over the longer
   // text's length, kept between small-but-readable and comfortably large.
@@ -92,8 +135,18 @@
 </script>
 
 {#snippet body(text: string)}
-  {@const ws = colour ? words[text] : undefined}
-  {#if ws}{#each ws as w, i (i)}{w.pre}<span class={w.kind}>{w.text}</span>{w.post}{/each}{:else}{text}{/if}
+  {@const ws = colour || regions ? words[text] : undefined}
+  {#if ws && regions}
+    {#each linked(ws) as w, i (i)}{w.pre}{#if w.label && w.found}<span
+          class="seg"
+          class:only={segOnly === w.label}
+          style="--c: hsl({labelHue(w.label)} 90% 62%)"
+          role="presentation"
+          title="SAM 3 found “{w.label}”: click to show it alone"
+          onpointerenter={() => onseghover?.(w.label!)}
+          onpointerleave={() => onseghover?.(null)}
+          onclick={() => onsegsolo?.(segOnly === w.label ? null : w.label!)}>{w.text}</span>{:else if w.label}<span class="unfound" title="SAM 3 was asked for “{w.label}” and found none">{w.text}</span>{:else}{w.text}{/if}{w.post}{/each}
+  {:else if ws}{#each ws as w, i (i)}{w.pre}<span class={w.kind}>{w.text}</span>{w.post}{/each}{:else}{text}{/if}
 {/snippet}
 
 <div class="text" bind:clientWidth={w} bind:clientHeight={h} style="--o: {opacity}; font-size: {fs}px">
@@ -135,6 +188,11 @@
   p { margin: 0 0 0.7em; }
   b { font-weight: normal; letter-spacing: 0.08em; color: #c8ffd9; }
   .lead { color: #c8ffd9; }
+  /* A word SAM 3 found wears its outline's colour; one it was asked for
+     and did not find is only underlined, dotted. */
+  .seg { color: var(--c); text-shadow: 0 0 7px var(--c), 0 0 2px #000, 0 0 5px #000; border-bottom: 1px solid var(--c); cursor: pointer; }
+  .seg:hover, .seg.only { background: var(--c); color: #000; text-shadow: none; }
+  .unfound { border-bottom: 1px dotted currentColor; }
   /* Things gold, doings rose, qualities blue; the small words stay green. */
   .n { color: #ffd84a; text-shadow: 0 0 7px rgba(255, 210, 60, 0.7), 0 0 2px #000, 0 0 5px #000; }
   .v { color: #ff7aa8; text-shadow: 0 0 7px rgba(255, 100, 150, 0.7), 0 0 2px #000, 0 0 5px #000; }

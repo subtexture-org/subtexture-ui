@@ -28,8 +28,10 @@
     textColour?: boolean
     /** The store to ask for skeletons, when the pose overlay is on. */
     poseStore?: string | null
+    onseghover?: (label: string | null) => void
+    onsegsolo?: (label: string | null) => void
   }
-  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null, textColour = true, poseStore = null }: Props = $props()
+  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null, textColour = true, poseStore = null, onseghover, onsegsolo }: Props = $props()
 
   let frame = $state<HTMLDivElement | null>(null)
   let sharp = $state(false)
@@ -80,7 +82,7 @@
     <PoseOverlay store={poseStore} id={images.ids[cursor] ?? null} />
   {/if}
   {#if textOpacity != null}
-    <TextOverlay id={images.ids[cursor] ?? null} opacity={textOpacity} colour={textColour} />
+    <TextOverlay id={images.ids[cursor] ?? null} opacity={textOpacity} colour={textColour} {regions} {segOnly} {onseghover} {onsegsolo} />
   {/if}
   {#if cursor >= 0 && cursor < images.ids.length}
     <Badge rating={images.rating[cursor]} flag={images.flag[cursor]} big />

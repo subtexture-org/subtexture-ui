@@ -89,6 +89,7 @@ later, and marks made anywhere else show up within a minute.
 | `S` | SAM 3's regions on / off: outlines over the full-size image, and a list in the right panel of each noun SAM 3 was asked for and how many it found. Point at a noun to light it; click it to show it alone |
 | `O` | pose overlay on / off: the skeleton of each person pand's pose stage found, over the full-size image; the person's left side warm, right side cool |
 | `T` | text overlay on / off: the render request and the caption, side by side over the full-size image, whole. The slider beside its switch in the top bar sets how strongly it shows |
+| `T` with `S` | with SAM 3's regions on too, each word in the overlay that SAM 3 found takes its outline's colour: point at the word to light the outline, click it to show that one alone. A word SAM 3 was asked for and did not find gets a dotted underline |
 | `Shift` + `T` | colour the overlay's words by kind, or stop: nouns gold, verbs rose, adjectives blue |
 | `Tab` | hide / show both side panels |
 | `Shift` + `Tab` | hide / show every panel, filmstrip included |

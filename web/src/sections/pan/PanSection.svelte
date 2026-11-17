@@ -828,7 +828,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} poseStore={pose ? (current?.id ?? null) : null} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} poseStore={pose ? (current?.id ?? null) : null} onseghover={(l) => (segHover = l)} onsegsolo={(l) => (segOnly = l)} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>
