@@ -4,7 +4,7 @@
 //! (`build.rs` refuses the build otherwise). Look and plumbing only, never
 //! data: nothing here knows what a store, a soul or a memory is.
 
-pub mod owner;
+pub mod identity;
 
 use axum::{
     http::StatusCode,

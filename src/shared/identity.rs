@@ -1,32 +1,44 @@
-//! The person this machine belongs to, as a token a daemon can check.
+//! This server's own identity, as a token a daemon can check.
 //!
-//! goodlux asked (2026-11-16) that the server send his identity to the
-//! daemons, so they can name him as the caller. git-lex mints it:
-//! `git lex identity token --owner` prints his token, a signed JWT that lasts
-//! 12 hours and is renewed past half its life. git-lex refuses to print it to
-//! any process started from an agent's harness session (it reads CLAUDE_PID or
-//! ANTIGRAVITY_CONVERSATION_ID from the environment). That is on purpose: a
-//! server an agent starts is not the person. So this server carries his
-//! identity only when he started it himself; started by an agent, it sends no
-//! token and every daemon serves it exactly as before. Never clear those
-//! variables to get past the check.
+//! subtexture-ui is a service in git-lex's terms (git-lex 5969c6b,
+//! subtexture/docs/git-lex/2026_11_17_SERVICE_IDENTITY_AND_GRANTS.md): it has
+//! its own key, and the person it acts for signs a grant naming it and what it
+//! may do. `git lex identity token --service subtexture-ui` prints a token the
+//! server signs with its own key, carrying that grant; a daemon checking it
+//! learns who the request is for (the grantor) and which service is acting.
 //!
-//! The rules (w4r3z-lex, git-lex f386f44):
-//! - exit 0 with something on stdout is a token; anything else is no token,
-//!   and no token means no Authorization header at all;
-//! - ask again every few minutes, never keep one for the server's lifetime;
-//! - a daemon refuses a stale or malformed token on every route (401), so on
-//!   a 401 drop the token, ask once more, and if that gives none, send none.
+//! This replaced the owner's own token (`--owner`, 2026-11-16), which git-lex
+//! refuses to any process an agent started, so every restart after a build
+//! dropped goodlux to "caller unknown". A service token is not refused that
+//! way: it works whoever starts the server, because what vouches for it is
+//! the grant, not the person at the keyboard. There is deliberately no
+//! fallback to `--owner` (w4r3z-lex, 2026-11-17).
+//!
+//! The person grants it once, from their own repo in a plain terminal:
+//!     git lex identity grant subtexture-ui --scope "pan:read pan:write ravel:read git-lex:read syrinx:read"
+//! and ends it with `git lex identity revoke subtexture-ui`.
+//!
+//! The rules:
+//! - exit 0 with something on stdout is a token; anything else (no grant, a
+//!   revoked one, git-lex missing) is no token, and no token means no
+//!   Authorization header at all, so the daemons serve as they always have;
+//! - ask again every few minutes, never keep one for the server's lifetime,
+//!   or ending a grant would not take effect;
+//! - a daemon refuses a stale or unlisted token on every route (401), so on a
+//!   401 ask once more, and if the fresh one is refused too, send none.
 
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
+
+/// The name this server is granted under.
+pub const SERVICE: &str = "subtexture-ui";
 
 /// How long an answer is kept, token or not. Far inside the token's 12 hours.
 const KEEP: Duration = Duration::from_secs(300);
 /// How long git-lex may take to answer before the server gives up asking.
 const WAIT: Duration = Duration::from_secs(10);
 
-pub struct OwnerToken {
+pub struct ServiceToken {
     cmd: Vec<String>,
     state: Mutex<State>,
 }
@@ -40,14 +52,14 @@ struct State {
     why_not: Option<String>,
 }
 
-impl OwnerToken {
-    /// The one the server uses: asks git-lex.
+impl ServiceToken {
+    /// The one the server uses: asks git-lex for subtexture-ui's token.
     pub fn from_git_lex() -> Self {
-        Self::with_command(["git", "lex", "identity", "token", "--owner"])
+        Self::with_command(["git", "lex", "identity", "token", "--service", SERVICE])
     }
 
     pub fn with_command<const N: usize>(cmd: [&str; N]) -> Self {
-        OwnerToken { cmd: cmd.iter().map(|s| s.to_string()).collect(), state: Mutex::new(State::default()) }
+        ServiceToken { cmd: cmd.iter().map(|s| s.to_string()).collect(), state: Mutex::new(State::default()) }
     }
 
     /// The token to send, or None to send no header.
@@ -71,7 +83,7 @@ impl OwnerToken {
     pub async fn distrust(&self, why: String) {
         let mut s = self.state.lock().await;
         if s.why_not.as_deref() != Some(why.as_str()) {
-            eprintln!("owner identity: sending none to the daemons ({why})");
+            eprintln!("identity: sending none to the daemons ({why})");
         }
         s.token = None;
         s.why_not = Some(why);
@@ -90,8 +102,8 @@ impl OwnerToken {
         };
         if why != s.why_not {
             match &why {
-                Some(w) => eprintln!("owner identity: sending none to the daemons ({w})"),
-                None => eprintln!("owner identity: sending the owner's token to the daemons"),
+                Some(w) => eprintln!("identity: sending none to the daemons ({w})"),
+                None => eprintln!("identity: sending subtexture-ui's token to the daemons"),
             }
         }
         s.token = token;
@@ -140,7 +152,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_program_means_no_token() {
-        let o = OwnerToken::with_command(["/nonexistent/git-lex-for-test"]);
+        let o = ServiceToken::with_command(["/nonexistent/git-lex-for-test"]);
         assert_eq!(o.get().await, None);
         assert!(o.why_not().await.unwrap().starts_with("could not run"));
     }

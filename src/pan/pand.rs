@@ -7,7 +7,7 @@
 //! delete, redo, rename-namespace, set membership — is out of reach because
 //! no function here calls it.
 
-use crate::shared::owner::OwnerToken;
+use crate::shared::identity::ServiceToken;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,9 +22,9 @@ pub const SET_PREFIX: &str = "https://repolex.ai/pan/ImageSet/";
 pub struct Pand {
     http: reqwest::Client,
     base: String,
-    /// The machine owner's token, sent on every call when this server may
-    /// carry it (see crate::shared::owner).
-    owner: Arc<OwnerToken>,
+    /// This server's service token, sent on every call when a grant is in
+    /// force (see crate::shared::identity).
+    identity: Arc<ServiceToken>,
 }
 
 /// One SPARQL result row: each variable's value, by position, or None when
@@ -32,37 +32,37 @@ pub struct Pand {
 pub type Row = Vec<Option<String>>;
 
 impl Pand {
-    pub fn new(base: &str, owner: Arc<OwnerToken>) -> Self {
+    pub fn new(base: &str, identity: Arc<ServiceToken>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(2))
             .timeout(Duration::from_secs(120))
             .build()
             .expect("http client");
-        Pand { http, base: base.trim_end_matches('/').to_string(), owner }
+        Pand { http, base: base.trim_end_matches('/').to_string(), identity }
     }
 
-    /// Send a request with the owner's token when there is one. pand refuses
+    /// Send a request with this server's token when there is one. pand refuses
     /// a token it cannot verify on every route (401); then the token is
     /// asked for once more and the request sent again, with the new token or
     /// with none. Never a stale token twice, and never a failure for the
     /// lack of one: pand serves an unknown caller as it always has.
     async fn send(&self, build: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
-        let token = self.owner.get().await;
+        let token = self.identity.get().await;
         let r = with(build(), token.as_deref()).send().await?;
         if r.status() != reqwest::StatusCode::UNAUTHORIZED || token.is_none() {
             return Ok(r);
         }
-        let Some(again) = self.owner.refused().await else {
+        let Some(again) = self.identity.refused().await else {
             return build().send().await;
         };
         let r = with(build(), Some(&again)).send().await?;
         if r.status() != reqwest::StatusCode::UNAUTHORIZED {
             return Ok(r);
         }
-        // A fresh token refused too: the owner's key is not one pand
-        // accepts. Carry on as an unknown caller rather than fail.
+        // A fresh token refused too: a grant pand does not accept (revoked,
+        // ended, unlisted). Carry on as an unknown caller rather than fail.
         let why = r.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|v| v.to_str().ok()).unwrap_or("401").to_string();
-        self.owner.distrust(format!("pand refused the owner's token: {why}")).await;
+        self.identity.distrust(format!("pand refused this server's token: {why}")).await;
         build().send().await
     }
 
@@ -71,9 +71,9 @@ impl Pand {
         self.get("/whoami").await
     }
 
-    /// Why no owner token is being sent, or None when one is.
+    /// Why no token is being sent, or None when one is.
     pub async fn identity_note(&self) -> Option<String> {
-        self.owner.why_not().await
+        self.identity.why_not().await
     }
 
     pub fn url(&self) -> &str {
@@ -270,7 +270,7 @@ mod tests {
     #[tokio::test]
     async fn a_refused_token_falls_back_to_no_token_and_is_not_sent_again() {
         let (url, with_token, without) = refusing_pand().await;
-        let owner = Arc::new(OwnerToken::with_command(["sh", "-c", "echo forged.token.here"]));
+        let owner = Arc::new(ServiceToken::with_command(["sh", "-c", "echo forged.token.here"]));
         let p = Pand::new(&url, owner.clone());
         // Refused, asked again, refused again, then served without a token.
         assert!(p.whoami().await.is_ok());
@@ -284,7 +284,7 @@ mod tests {
     #[tokio::test]
     async fn no_token_means_no_header() {
         let (url, with_token, without) = refusing_pand().await;
-        let p = Pand::new(&url, Arc::new(OwnerToken::with_command(["sh", "-c", "echo 'fatal: this is the Claude Code session' >&2; exit 1"])));
+        let p = Pand::new(&url, Arc::new(ServiceToken::with_command(["sh", "-c", "echo 'fatal: this is the Claude Code session' >&2; exit 1"])));
         assert!(p.whoami().await.is_ok());
         assert_eq!((with_token.load(Ordering::SeqCst), without.load(Ordering::SeqCst)), (0, 1));
     }
