@@ -80,19 +80,21 @@
   // with a slider for how strongly they sit there (goodlux, 2026-11-17).
   // Both are remembered.
   let text = $state(readText())
-  function readText(): { on: boolean; opacity: number } {
+  type TextOverlayState = { on: boolean; opacity: number; colour: boolean }
+  function readText(): TextOverlayState {
     try {
       const o = Number(localStorage.getItem('pan.textOpacity'))
-      return { on: localStorage.getItem('pan.text') === '1', opacity: o >= 0.15 && o <= 1 ? o : 0.5 }
+      return { on: localStorage.getItem('pan.text') === '1', opacity: o >= 0.15 && o <= 1 ? o : 0.5, colour: localStorage.getItem('pan.textColour') !== '0' }
     } catch {
-      return { on: false, opacity: 0.5 }
+      return { on: false, opacity: 0.5, colour: true }
     }
   }
-  function setText(t: Partial<{ on: boolean; opacity: number }>) {
+  function setText(t: Partial<TextOverlayState>) {
     text = { ...text, ...t }
     try {
       localStorage.setItem('pan.text', text.on ? '1' : '0')
       localStorage.setItem('pan.textOpacity', String(text.opacity))
+      localStorage.setItem('pan.textColour', text.colour ? '1' : '0')
     } catch {}
   }
   let regions = $state<Regions | null>(null)
@@ -603,7 +605,8 @@
     else if (e.key === 'Enter' || e.key === ' ') mode = mode === 'grid' ? 'loupe' : 'grid'
     else if (e.code === 'KeyE') mode = 'loupe'
     else if (e.code === 'KeyS' && !adv) toggleSeg()
-    else if (e.code === 'KeyT' && !adv) setText({ on: !text.on })
+    // Shift-T: the words' colours on or off, turning the overlay on if needed.
+    else if (e.code === 'KeyT') adv ? setText(text.on ? { colour: !text.colour } : { on: true, colour: true }) : setText({ on: !text.on })
     else if (e.key === 'Escape' || e.code === 'KeyG') mode = 'grid'
     else if (e.key === '=' || e.key === '+') setSize(size + 40)
     else if (e.key === '-' || e.key === '_') setSize(size - 40)
@@ -750,7 +753,7 @@
       class:on={text.on && kind === 'photos'}
       disabled={kind !== 'photos'}
       onclick={() => setText({ on: !text.on })}
-      title={kind === 'photos' ? `what was asked for and what was seen, over the full-size image: ${text.on ? 'on' : 'off'} (T)` : 'the text overlay is for photos'}
+      title={kind === 'photos' ? `the render request and the caption, over the full-size image: ${text.on ? 'on' : 'off'} (T; Shift-T colours nouns, verbs and adjectives)` : 'the text overlay is for photos'}
     >text overlay</button>
     <input
       class="textdial"
@@ -802,7 +805,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>

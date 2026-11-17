@@ -33,6 +33,33 @@
   color-scheme: dark;
 }
 
+/* Colour as a quiet code for what kind of thing is being read (goodlux,
+   2026-11-17): text takes a little of a strong colour, just past the point
+   of noticing. Photos gold, videos blue, dates violet, a caption green,
+   a render request orange. One number sets how much, for all of them. */
+:root {
+  --tint-amount: 26%;
+  --tint-photo: #ffc400;
+  --tint-video: #2f6bff;
+  --tint-date: #b44dff;
+  --tint-caption: #19e06a;
+  --tint-request: #ff6a1a;
+}
+.tint {
+  --ink: color-mix(in oklab, #e4dfd3, var(--t) var(--tint-amount));
+  --ink-soft: color-mix(in oklab, #aaa499, var(--t) var(--tint-amount));
+  --ink-faint: color-mix(in oklab, #757169, var(--t) var(--tint-amount));
+  --sel-ink: color-mix(in oklab, #f3efe4, var(--t) var(--tint-amount));
+  color: var(--ink);
+}
+/* Around parts whose layout must not notice the wrapper. */
+.tint-wrap { display: contents; }
+.tint-photo { --t: var(--tint-photo); }
+.tint-video { --t: var(--tint-video); }
+.tint-date { --t: var(--tint-date); }
+.tint-caption { --t: var(--tint-caption); }
+.tint-request { --t: var(--tint-request); }
+
 * { box-sizing: border-box; }
 
 html, body {

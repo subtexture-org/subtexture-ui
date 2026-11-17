@@ -87,7 +87,8 @@ later, and marks made anywhere else show up within a minute.
 | `Shift` + any mark | mark, then move to the next image |
 | `=` `-` | bigger / smaller thumbnails |
 | `S` | SAM 3's regions on / off: outlines over the full-size image, and a list in the right panel of each noun SAM 3 was asked for and how many it found. Point at a noun to light it; click it to show it alone |
-| `T` | text overlay on / off: what was asked for (the render request) and what was seen (the captions), side by side over the full-size image, whole. The slider beside its switch in the top bar sets how strongly it shows |
+| `T` | text overlay on / off: the render request and the caption, side by side over the full-size image, whole. The slider beside its switch in the top bar sets how strongly it shows |
+| `Shift` + `T` | colour the overlay's words by kind, or stop: nouns gold, verbs rose, adjectives blue |
 | `Tab` | hide / show both side panels |
 | `Shift` + `Tab` | hide / show every panel, filmstrip included |
 

@@ -156,7 +156,7 @@
     {@const mk = `${which}:${m.key}`}
     {@const mOpen = isOpen(mk, mi === 0)}
     <li>
-      <button class="fold month" onclick={() => toggle(mk, mi === 0)} aria-expanded={mOpen}>
+      <button class="fold month tint tint-date" onclick={() => toggle(mk, mi === 0)} aria-expanded={mOpen}>
         <span class="tri">{mOpen ? '▾' : '▸'}</span><span class="t">{m.title}</span><span class="c">{count(m.n)}</span>
       </button>
     </li>
@@ -165,7 +165,7 @@
         {@const dk = `${which}:${d.key}`}
         {@const dOpen = isOpen(dk, mi === 0 && di === 0)}
         <li>
-          <button class="fold dayrow" onclick={() => toggle(dk, mi === 0 && di === 0)} aria-expanded={dOpen}>
+          <button class="fold dayrow tint tint-date" onclick={() => toggle(dk, mi === 0 && di === 0)} aria-expanded={dOpen}>
             <span class="tri">{dOpen ? '▾' : '▸'}</span><span class="t">{d.title}</span><span class="c">{count(d.sets.length)}</span>
           </button>
         </li>
@@ -203,6 +203,7 @@
       {/if}
     </div>
 
+    <div class="tint tint-wrap tint-photo">
     <Section key="sets" title="photos" aside={index?.sets ? `${count(photoSets.length)} sets` : null} grow>
       {#if index?.ready}
         <ul class="setlist" class:tree={!f}>
@@ -227,7 +228,9 @@
         <p class="empty">reading {current.name}'s store from pand…</p>
       {/if}
     </Section>
+    </div>
 
+    <div class="tint tint-wrap tint-video">
     <Section key="videos" title="videos" aside={videos ? `${count(videoSets.length)} sets` : null} grow>
       {#if videos}
         <ul class="setlist" class:tree={!f}>
@@ -249,6 +252,7 @@
         <p class="empty">asking pand for videos…</p>
       {/if}
     </Section>
+    </div>
   {/if}
 
   <div class="keys"><Keys {kind} /></div>

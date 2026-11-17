@@ -24,8 +24,9 @@
     segOnly?: string | null
     /** The asked-for and seen texts over the image, at this strength; null is off. */
     textOpacity?: number | null
+    textColour?: boolean
   }
-  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null }: Props = $props()
+  let { images, cursor, dir, onclose, regions = null, segHover = null, segOnly = null, textOpacity = null, textColour = true }: Props = $props()
 
   let frame = $state<HTMLDivElement | null>(null)
   let sharp = $state(false)
@@ -73,7 +74,7 @@
     <SegOverlay {regions} hover={segHover} only={segOnly} />
   {/if}
   {#if textOpacity != null}
-    <TextOverlay id={images.ids[cursor] ?? null} opacity={textOpacity} />
+    <TextOverlay id={images.ids[cursor] ?? null} opacity={textOpacity} colour={textColour} />
   {/if}
   {#if cursor >= 0 && cursor < images.ids.length}
     <Badge rating={images.rating[cursor]} flag={images.flag[cursor]} big />

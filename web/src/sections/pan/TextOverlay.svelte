@@ -1,19 +1,23 @@
 <script lang="ts">
-  // What was asked for and what was seen, side by side over the image
-  // (goodlux, 2026-11-17): the render request on the left, the caption
-  // model's account on the right, whole, so the two can be compared against
+  // The render request and the caption, side by side over the image
+  // (goodlux, 2026-11-17): the request on the left, the caption on the
+  // right, each under the name it already has, whole, so the two can be compared against
   // the picture without scrolling a panel. The letters are sized so both
   // fit the stage; only a very long text scrolls.
   import type { Facts } from './api'
   import { factsOf } from './api'
   import { localName } from './format'
+  import type { Word } from './pos'
+  import { tag, tagged } from './pos'
 
   interface Props {
     id: string | null
     /** 0.15 to 1: how strongly the text sits over the image. */
     opacity: number
+    /** Nouns, verbs and adjectives each in their own colour. */
+    colour: boolean
   }
-  let { id, opacity }: Props = $props()
+  let { id, opacity, colour }: Props = $props()
 
   let facts = $state<Facts | null>(null)
   let error = $state<string | null>(null)
@@ -50,11 +54,29 @@
     return out
   }
 
-  const asked = $derived(pick('renderRequestInformation', 'renderPrompt', 'description'))
+  // The left column is headed by the name its text already has.
+  const request = $derived(pick('renderRequestInformation'))
+  const prompt = $derived(pick('renderPrompt'))
+  const asked = $derived(request ?? prompt)
+  const askedName = $derived(request || !prompt ? 'render request' : 'render prompt')
   const short = $derived(pick('shortCaption'))
   const long = $derived(pick('longCaption'))
   const askedParts = $derived(asked ? parts(asked) : [])
   const seenParts = $derived(long ? parts(long) : [])
+
+  // Each paragraph's words by kind, filled in as the tagger answers; until
+  // then, and with colours off, the paragraph is drawn plain.
+  let words = $state<Record<string, Word[]>>({})
+  $effect(() => {
+    if (!colour) return
+    for (const p of [...askedParts, ...seenParts, ...(short ? [{ body: short }] : [])]) {
+      const b = p.body
+      if (!b || words[b]) continue
+      const hit = tagged(b)
+      if (hit) words[b] = hit
+      else tag(b).then((w) => (words[b] = w), () => {})
+    }
+  })
 
   // Letter size from the room there is: a column's area over the longer
   // text's length, kept between small-but-readable and comfortably large.
@@ -69,18 +91,23 @@
   })
 </script>
 
+{#snippet body(text: string)}
+  {@const ws = colour ? words[text] : undefined}
+  {#if ws}{#each ws as w, i (i)}{w.pre}<span class={w.kind}>{w.text}</span>{w.post}{/each}{:else}{text}{/if}
+{/snippet}
+
 <div class="text" bind:clientWidth={w} bind:clientHeight={h} style="--o: {opacity}; font-size: {fs}px">
   {#if error}
     <p class="note">could not read this image's texts: {error}</p>
   {:else if facts}
     <section>
-      <h5>asked for</h5>
-      {#each askedParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{p.body}</p>{:else}<p class="note">no render request on this image</p>{/each}
+      <h5>{askedName}</h5>
+      {#each askedParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{@render body(p.body)}</p>{:else}<p class="note">no render request on this image</p>{/each}
     </section>
     <section>
-      <h5>seen</h5>
-      {#if short}<p class="lead">{short}</p>{/if}
-      {#each seenParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{p.body}</p>{/each}
+      <h5>caption</h5>
+      {#if short}<p class="lead">{@render body(short)}</p>{/if}
+      {#each seenParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{@render body(p.body)}</p>{/each}
       {#if !short && !long}<p class="note">no caption on this image yet</p>{/if}
     </section>
   {/if}
@@ -108,5 +135,9 @@
   p { margin: 0 0 0.7em; }
   b { font-weight: normal; letter-spacing: 0.08em; color: #c8ffd9; }
   .lead { color: #c8ffd9; }
+  /* Things gold, doings rose, qualities blue; the small words stay green. */
+  .n { color: #ffd84a; text-shadow: 0 0 7px rgba(255, 210, 60, 0.7), 0 0 2px #000, 0 0 5px #000; }
+  .v { color: #ff7aa8; text-shadow: 0 0 7px rgba(255, 100, 150, 0.7), 0 0 2px #000, 0 0 5px #000; }
+  .a { color: #6fd0ff; text-shadow: 0 0 7px rgba(90, 190, 255, 0.7), 0 0 2px #000, 0 0 5px #000; }
   .note { opacity: 0.7; }
 </style>

@@ -20,7 +20,8 @@
     [['⇧ + mark'], 'mark, then next'],
     [['=', '-'], 'bigger / smaller'],
     [['S'], 'SAM 3 regions on / off'],
-    [['T'], 'asked-for and seen text on / off'],
+    [['T'], 'render request and caption on / off'],
+    [['⇧T'], 'colour its nouns, verbs, adjectives'],
     [['Tab', '⇧Tab'], 'hide side panels / all'],
   ]
   const VIDEOS: [string[], string][] = [

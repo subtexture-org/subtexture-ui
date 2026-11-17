@@ -132,11 +132,11 @@
   let opened = $state<Record<string, boolean>>({})
 </script>
 
-<aside>
+<aside class="tint tint-photo">
   {#if id && images}
     <header class="head">
       <div class="idline"><code class="id">{id}</code><Copy text={id} /></div>
-      <p class="date">{when(images.t[cursor])}</p>
+      <p class="date tint tint-date">{when(images.t[cursor])}</p>
       <p class="marks">
         <span class="stars">{images.rating[cursor] ? '★'.repeat(images.rating[cursor]) : 'no stars'}</span>
         ·
@@ -151,12 +151,14 @@
       <p class="empty pad">…</p>
     {:else}
       {#each texts as t (t.k)}
+        <div class="tint-wrap {t.k.endsWith('Caption') ? 'tint tint-caption' : t.k.startsWith('render') ? 'tint tint-request' : ''}">
         <Section key={`text-${t.k}`} title={t.label}>
           <p class="text" class:clamped={!opened[t.k] && t.v.length > 400}>{t.v}</p>
           {#if t.v.length > 400}
             <button class="more" onclick={() => (opened = { ...opened, [t.k]: !opened[t.k] })}>{opened[t.k] ? 'less' : 'more'}</button>
           {/if}
         </Section>
+        </div>
       {/each}
       {#if !texts.length}<p class="empty pad">no caption or prompt on this image</p>{/if}
     {/if}

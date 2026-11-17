@@ -64,7 +64,7 @@
   let opened = $state<Record<string, boolean>>({})
 </script>
 
-<aside>
+<aside class="tint tint-video">
   {#if video}
     <header class="head">
       <div class="idline"><code class="id">{video.id}</code><Copy text={video.id} /></div>
@@ -73,7 +73,7 @@
         ·
         <span>{video.flag > 0 ? 'picked' : video.flag < 0 ? 'rejected' : 'no flag'}</span>
       </p>
-      <p class="date">{when(video.t)}{#if video.duration != null}<span class="len"> · {length(video.duration)}</span>{/if}</p>
+      <p class="date tint tint-date">{when(video.t)}{#if video.duration != null}<span class="len"> · {length(video.duration)}</span>{/if}</p>
     </header>
 
     {#if error}
