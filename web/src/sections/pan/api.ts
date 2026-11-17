@@ -57,6 +57,10 @@ export interface Health {
   pand_url: string
   error?: string
   queue: QueueStatus
+  /** Who pand takes this server's caller to be: an agent IRI, or null. */
+  caller?: string | null
+  /** Why no owner token is sent, as git-lex said it; null when one is. */
+  identity_note?: string | null
 }
 
 export interface Facts {

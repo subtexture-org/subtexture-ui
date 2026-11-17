@@ -199,6 +199,12 @@
   <footer>
     {#if health?.pand}
       pand {health.pand.version} · {health.pand_url.replace('http://', '')}
+      <br />
+      <!-- Whether pand knows who is asking: only when the owner started this
+           server himself (goodlux, 2026-11-16). -->
+      <span title={health.caller ?? health.identity_note ?? ''}>
+        {#if health.caller}caller {health.caller.split('/').pop()?.slice(0, 8)}{:else}caller unknown{/if}
+      </span>
     {:else if health}
       <span class="warn">{health.error ?? 'pand is not answering'}</span>
     {/if}

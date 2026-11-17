@@ -85,8 +85,10 @@ type S = State<Arc<PanState>>;
 impl PanState {
     /// `data` is where this section keeps its store indexes and its save
     /// queue. Starts draining the queue and watching pand for changes.
-    pub fn start(pand_url: &str, data: PathBuf) -> Arc<Self> {
-        let pand = Pand::new(pand_url);
+    /// `owner` is the machine owner's token, shared by every section that
+    /// sends it (crate::shared::owner).
+    pub fn start(pand_url: &str, data: PathBuf, owner: Arc<crate::shared::owner::OwnerToken>) -> Arc<Self> {
+        let pand = Pand::new(pand_url, owner);
         let queue = Queue::open(data.join("queue.json"));
         let state = Arc::new(PanState { pand: pand.clone(), queue: Arc::clone(&queue), data, slots: Mutex::new(HashMap::new()) });
         tokio::spawn(Arc::clone(&queue).drain(pand));
@@ -336,11 +338,17 @@ async fn take_changes(s: &Arc<PanState>, store: &str, since: &str) {
 
 async fn api_health(State(s): S) -> Response {
     let q = s.queue.status();
-    match s.pand.get("/health").await {
+    // Who pand takes this server's caller to be: the owner when he started
+    // it, unknown when an agent did (see crate::shared::owner).
+    let (h, who, note) = tokio::join!(s.pand.get("/health"), s.pand.whoami(), s.pand.identity_note());
+    let caller = who.ok().and_then(|w| w.get("caller").cloned()).unwrap_or(Value::Null);
+    match h {
         Ok(h) => Json(json!({
             "pand": { "ok": h.get("ok"), "version": h.get("version"), "uptime_secs": h.get("uptime_secs") },
             "pand_url": s.pand.url(),
             "queue": q,
+            "caller": caller,
+            "identity_note": note,
         }))
         .into_response(),
         Err(e) => Json(json!({ "pand": null, "pand_url": s.pand.url(), "error": e, "queue": q })).into_response(),

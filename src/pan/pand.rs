@@ -7,7 +7,9 @@
 //! delete, redo, rename-namespace, set membership — is out of reach because
 //! no function here calls it.
 
+use crate::shared::owner::OwnerToken;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Where pand listens unless told otherwise.
@@ -20,6 +22,9 @@ pub const SET_PREFIX: &str = "https://repolex.ai/pan/ImageSet/";
 pub struct Pand {
     http: reqwest::Client,
     base: String,
+    /// The machine owner's token, sent on every call when this server may
+    /// carry it (see crate::shared::owner).
+    owner: Arc<OwnerToken>,
 }
 
 /// One SPARQL result row: each variable's value, by position, or None when
@@ -27,13 +32,48 @@ pub struct Pand {
 pub type Row = Vec<Option<String>>;
 
 impl Pand {
-    pub fn new(base: &str) -> Self {
+    pub fn new(base: &str, owner: Arc<OwnerToken>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(2))
             .timeout(Duration::from_secs(120))
             .build()
             .expect("http client");
-        Pand { http, base: base.trim_end_matches('/').to_string() }
+        Pand { http, base: base.trim_end_matches('/').to_string(), owner }
+    }
+
+    /// Send a request with the owner's token when there is one. pand refuses
+    /// a token it cannot verify on every route (401); then the token is
+    /// asked for once more and the request sent again, with the new token or
+    /// with none. Never a stale token twice, and never a failure for the
+    /// lack of one: pand serves an unknown caller as it always has.
+    async fn send(&self, build: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+        let token = self.owner.get().await;
+        let r = with(build(), token.as_deref()).send().await?;
+        if r.status() != reqwest::StatusCode::UNAUTHORIZED || token.is_none() {
+            return Ok(r);
+        }
+        let Some(again) = self.owner.refused().await else {
+            return build().send().await;
+        };
+        let r = with(build(), Some(&again)).send().await?;
+        if r.status() != reqwest::StatusCode::UNAUTHORIZED {
+            return Ok(r);
+        }
+        // A fresh token refused too: the owner's key is not one pand
+        // accepts. Carry on as an unknown caller rather than fail.
+        let why = r.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|v| v.to_str().ok()).unwrap_or("401").to_string();
+        self.owner.distrust(format!("pand refused the owner's token: {why}")).await;
+        build().send().await
+    }
+
+    /// Who pand takes the caller to be, as pand says it (GET /whoami).
+    pub async fn whoami(&self) -> Result<Value, String> {
+        self.get("/whoami").await
+    }
+
+    /// Why no owner token is being sent, or None when one is.
+    pub async fn identity_note(&self) -> Option<String> {
+        self.owner.why_not().await
     }
 
     pub fn url(&self) -> &str {
@@ -41,7 +81,8 @@ impl Pand {
     }
 
     pub async fn get(&self, path: &str) -> Result<Value, String> {
-        let r = self.http.get(format!("{}{path}", self.base)).send().await.map_err(|e| self.down(e))?;
+        let url = format!("{}{path}", self.base);
+        let r = self.send(|| self.http.get(&url)).await.map_err(|e| self.down(e))?;
         let status = r.status();
         if !status.is_success() {
             return Err(format!("pand {path}: {status}: {}", r.text().await.unwrap_or_default()));
@@ -51,12 +92,8 @@ impl Pand {
 
     /// Bytes and content type, for thumbnails and full images.
     pub async fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), (u16, String)> {
-        let r = self
-            .http
-            .get(format!("{}{path}", self.base))
-            .send()
-            .await
-            .map_err(|e| (502, self.down(e)))?;
+        let url = format!("{}{path}", self.base);
+        let r = self.send(|| self.http.get(&url)).await.map_err(|e| (502, self.down(e)))?;
         let status = r.status();
         if !status.is_success() {
             return Err((status.as_u16(), r.text().await.unwrap_or_default()));
@@ -76,11 +113,17 @@ impl Pand {
     /// Range header goes to pand as it came, so pand's 206 and Content-Range
     /// come back as pand wrote them.
     pub async fn stream(&self, path: &str, range: Option<&str>) -> Result<reqwest::Response, (u16, String)> {
-        let mut req = self.http.get(format!("{}{path}", self.base));
-        if let Some(r) = range {
-            req = req.header(reqwest::header::RANGE, r);
-        }
-        let r = req.send().await.map_err(|e| (502, self.down(e)))?;
+        let url = format!("{}{path}", self.base);
+        let r = self
+            .send(|| {
+                let req = self.http.get(&url);
+                match range {
+                    Some(r) => req.header(reqwest::header::RANGE, r),
+                    None => req,
+                }
+            })
+            .await
+            .map_err(|e| (502, self.down(e)))?;
         let status = r.status();
         if !status.is_success() {
             return Err((status.as_u16(), r.text().await.unwrap_or_default()));
@@ -92,13 +135,15 @@ impl Pand {
     /// error, never an empty answer: "pand could not run it" and "nothing
     /// matched" must not look the same.
     pub async fn select(&self, store: &str, vars: &[&str], query: &str) -> Result<Vec<Row>, String> {
+        let url = format!("{}/stores/{store}/sparql", self.base);
         let r = self
-            .http
-            .post(format!("{}/stores/{store}/sparql", self.base))
-            .header("Content-Type", "application/sparql-query")
-            .header("Accept", "application/sparql-results+json")
-            .body(query.to_string())
-            .send()
+            .send(|| {
+                self.http
+                    .post(&url)
+                    .header("Content-Type", "application/sparql-query")
+                    .header("Accept", "application/sparql-results+json")
+                    .body(query.to_string())
+            })
             .await
             .map_err(|e| self.down(e))?;
         let status = r.status();
@@ -156,13 +201,8 @@ impl Pand {
     }
 
     async fn post(&self, path: &str, body: Value) -> Result<(), String> {
-        let r = self
-            .http
-            .post(format!("{}{path}", self.base))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| self.down(e))?;
+        let url = format!("{}{path}", self.base);
+        let r = self.send(|| self.http.post(&url).json(&body)).await.map_err(|e| self.down(e))?;
         let status = r.status();
         if status.is_success() {
             Ok(())
@@ -180,6 +220,13 @@ impl Pand {
     }
 }
 
+fn with(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
+    match token {
+        Some(t) => req.bearer_auth(t),
+        None => req,
+    }
+}
+
 /// Store and image ids go into URLs and queries unescaped, so only plain
 /// ones are accepted. pand's own ids are lowercase letters and digits.
 pub fn valid_id(id: &str) -> bool {
@@ -190,6 +237,57 @@ pub fn valid_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A stand-in pand that refuses any token, the way the real one refuses
+    /// a stale or forged one, and serves a request with no token.
+    async fn refusing_pand() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        use axum::{Router, http::HeaderMap, routing::get};
+        let with_token = Arc::new(AtomicUsize::new(0));
+        let without = Arc::new(AtomicUsize::new(0));
+        let (w, n) = (with_token.clone(), without.clone());
+        let app = Router::new().route(
+            "/whoami",
+            get(move |h: HeaderMap| {
+                let (w, n) = (w.clone(), n.clone());
+                async move {
+                    if h.contains_key("authorization") {
+                        w.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::UNAUTHORIZED, [("www-authenticate", "Bearer error=\"invalid_token\"")], "{}")
+                    } else {
+                        n.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::OK, [("content-type", "application/json")], "{\"caller\":null}")
+                    }
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        (url, with_token, without)
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_falls_back_to_no_token_and_is_not_sent_again() {
+        let (url, with_token, without) = refusing_pand().await;
+        let owner = Arc::new(OwnerToken::with_command(["sh", "-c", "echo forged.token.here"]));
+        let p = Pand::new(&url, owner.clone());
+        // Refused, asked again, refused again, then served without a token.
+        assert!(p.whoami().await.is_ok());
+        assert_eq!((with_token.load(Ordering::SeqCst), without.load(Ordering::SeqCst)), (2, 1));
+        assert!(owner.why_not().await.unwrap().contains("refused"));
+        // The next call sends no token at all.
+        assert!(p.whoami().await.is_ok());
+        assert_eq!((with_token.load(Ordering::SeqCst), without.load(Ordering::SeqCst)), (2, 2));
+    }
+
+    #[tokio::test]
+    async fn no_token_means_no_header() {
+        let (url, with_token, without) = refusing_pand().await;
+        let p = Pand::new(&url, Arc::new(OwnerToken::with_command(["sh", "-c", "echo 'fatal: this is the Claude Code session' >&2; exit 1"])));
+        assert!(p.whoami().await.is_ok());
+        assert_eq!((with_token.load(Ordering::SeqCst), without.load(Ordering::SeqCst)), (0, 1));
+    }
 
     #[test]
     fn ids() {

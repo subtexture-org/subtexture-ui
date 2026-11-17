@@ -78,8 +78,11 @@ async fn main() {
     let data = args.data.clone().unwrap_or_else(|| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".subtexture-ui")
     });
+    // One owner token for the whole server: sent to the daemons only when
+    // the person this machine belongs to started it (shared/owner.rs).
+    let owner = Arc::new(shared::owner::OwnerToken::from_git_lex());
     let shell = Arc::new(Shell {
-        pan: pan::PanState::start(&args.pand, data.join("pan")),
+        pan: pan::PanState::start(&args.pand, data.join("pan"), Arc::clone(&owner)),
         ravel: ravel::RavelState::start(&args.raveld),
         gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
         web_dir: web_dir.clone(),
