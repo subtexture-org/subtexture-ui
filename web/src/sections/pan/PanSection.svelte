@@ -280,6 +280,30 @@
     vapply({ flag: toPick ? (f < 0 ? 0 : 1) : f > 0 ? 0 : -1 }, false)
   }
 
+  /** The find box: one photo by id, full size in All photos, or one clip
+   *  in All videos. A filter that hides it is said, not silently obeyed. */
+  async function findPhoto(id: string) {
+    kind = 'photos'
+    playing = false
+    mode = 'loupe'
+    if (set !== null || !loaded?.ids.includes(id)) {
+      set = null
+      loaded = null
+      await loadImages(id)
+    } else {
+      place(id, null)
+    }
+    if (images && images.ids[cursor] !== id) say(`${id} is hidden by the filter above`)
+  }
+  function findVideo(id: string) {
+    kind = 'videos'
+    vset = null
+    playing = false
+    const k = vlist.findIndex((x) => x.id === id)
+    if (k >= 0) vcursor = k
+    writeHash()
+  }
+
   /** From a clip to the still it was made from, in All photos. */
   function openStill(id: string) {
     kind = 'photos'
@@ -708,7 +732,7 @@
       {panels.left ? '◂' : '▸'}
     </button>
     <div class="left">
-      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} />
+      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
     </div>
 
     <main>

@@ -6,6 +6,7 @@
   // of their first item; one filter box finds a set of either kind
   // (goodlux, 2026-11-13).
   import type { Store, IndexState, Health, Videos } from './api'
+  import { hasPhoto, mediaIdIn } from './api'
   import { count, day } from './format'
   import Section from './Section.svelte'
   import Keys from './Keys.svelte'
@@ -24,14 +25,63 @@
     videosError: string | null
     vset: string | null
     onvset: (set: string | null) => void
+    /** Open one photo or one clip by its id, from the find box. */
+    onfindphoto: (id: string) => void
+    onfindvideo: (id: string) => void
   }
-  let { stores, current, index, set, health, onstore, onset, kind, videos, videosError, vset, onvset }: Props = $props()
+  let { stores, current, index, set, health, onstore, onset, kind, videos, videosError, vset, onvset, onfindphoto, onfindvideo }: Props = $props()
 
   /** A set, either kind, as the rail lists it. */
   interface Row { id: string; count: number; first: number }
 
   let filter = $state('')
   const f = $derived(filter.trim().toLowerCase())
+
+  // The same box finds one photo or clip by its id (goodlux, 2026-11-17).
+  // A bare id, a Pan address or a file name all work. Clips are already
+  // here; whether a photo exists is asked of pand, through its facts.
+  const wantId = $derived(mediaIdIn(filter))
+  let hit = $state<{ id: string; kind: 'photo' | 'video' } | null>(null)
+  let missing = $state<string | null>(null)
+  $effect(() => {
+    const id = wantId
+    const st = current?.id
+    hit = null
+    missing = null
+    if (!id || !st) return
+    if (videos?.videos.some((x) => x.id === id)) {
+      hit = { id, kind: 'video' }
+      return
+    }
+    const t = setTimeout(() => {
+      hasPhoto(st, id).then(
+        (p) => {
+          if (wantId !== id) return
+          if (p) hit = { id, kind: 'photo' }
+          else missing = id
+        },
+        () => {},
+      )
+    }, 150)
+    return () => clearTimeout(t)
+  })
+  function openHit() {
+    if (!hit) return
+    const h = hit
+    filter = ''
+    if (h.kind === 'video') onfindvideo(h.id)
+    else onfindphoto(h.id)
+  }
+  function onFindKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && hit) {
+      e.preventDefault()
+      openHit()
+      ;(e.currentTarget as HTMLInputElement).blur()
+    } else if (e.key === 'Escape') {
+      filter = ''
+      ;(e.currentTarget as HTMLInputElement).blur()
+    }
+  }
   const photoSets = $derived<Row[]>((index?.sets ?? []).filter((s) => !f || s.id.toLowerCase().includes(f)))
   const videoSets = $derived<Row[]>((videos?.sets ?? []).filter((s) => !f || s.id.toLowerCase().includes(f)))
   // 2,000 sets are 2,000 buttons; fine to draw, but a long filtered list is
@@ -143,7 +193,14 @@
 
   {#if current}
     <div class="find">
-      <input type="search" placeholder="find a set" bind:value={filter} />
+      <input type="search" placeholder="find a set, photo or clip by id" bind:value={filter} onkeydown={onFindKey} />
+      {#if hit}
+        <button class="hit" onclick={openHit} title="open it (Enter)">
+          open {hit.kind === 'video' ? 'clip' : 'photo'} <code>{hit.id}</code> <span class="k">↵</span>
+        </button>
+      {:else if missing && filter.trim() === missing}
+        <p class="empty nohit">no photo or clip {missing} in {current.name}</p>
+      {/if}
     </div>
 
     <Section key="sets" title="photos" aside={index?.sets ? `${count(photoSets.length)} sets` : null} grow>
@@ -261,6 +318,22 @@
   .more { font-size: 0.75rem; color: var(--ink-soft); text-decoration: underline; }
   .empty { color: var(--ink-faint); font-size: 0.8rem; margin: 0; padding: 0.2rem 0.9rem; }
   .warn { color: var(--warn); font-size: 0.8rem; margin: 0; }
+  .hit {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    width: 100%;
+    margin-top: 0.4rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.78rem;
+    text-align: left;
+    background: var(--sel);
+    color: var(--sel-ink);
+    border: 1px solid var(--rule-strong);
+  }
+  .hit code { font-size: 0.78rem; }
+  .hit .k { margin-left: auto; color: var(--ink-soft); }
+  .nohit { padding: 0.4rem 0 0; }
   .keys { border-top: 1px solid var(--rule-strong); }
   footer { font-size: 0.7rem; color: var(--ink-faint); padding: 0.5rem 0.9rem; border-top: 1px solid var(--rule); }
 </style>

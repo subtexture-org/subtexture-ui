@@ -113,6 +113,33 @@ export interface Regions {
   min_confidence: number | null
   regions: Region[]
 }
+/** Whether pand holds this id as a photo in this store. pand answers 404 for
+ *  an id it does not know, and names the store of one it does. */
+export async function hasPhoto(store: string, id: string): Promise<boolean> {
+  const r = await fetch(`/api/pan/facts/${id}`)
+  if (r.status === 404) return false
+  if (!r.ok) {
+    // A server not yet restarted wraps pand's 404 in a 502; read either.
+    const body = await r.text()
+    if (body.includes('404')) return false
+    throw new Error(`facts ${id}: ${r.status}`)
+  }
+  const f = (await r.json()) as Facts
+  return f.store === store && f.id.startsWith('<pan/Image/')
+}
+
+/** The media id in whatever was pasted: a bare id, a Pan address
+ *  (<pan/Image/x>, https://repolex.ai/pan/Video/x) or a file name
+ *  (20261115-040537-g666mkzw.png). Pan's ids are short lowercase letters and
+ *  digits, and a file name ends with one. */
+export function mediaIdIn(text: string): string | null {
+  let t = text.trim().replace(/^<+|>+$/g, '')
+  t = t.split(/[/\\]/).pop() ?? ''
+  t = t.replace(/\.[A-Za-z0-9]{2,5}$/, '')
+  t = t.split('-').pop() ?? ''
+  return /^[a-z0-9]{6,12}$/.test(t) ? t : null
+}
+
 export const getRegions = (store: string, id: string) => json<Regions>(`/api/pan/stores/${store}/regions/${id}`)
 
 /** Past this many regions the overlay labels only the word in focus. */

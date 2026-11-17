@@ -646,6 +646,9 @@ async fn api_facts(State(s): S, AxPath(id): AxPath<String>) -> Response {
     }
     match s.pand.get(&format!("/media/{id}/facts")).await {
         Ok(v) => Json(v).into_response(),
+        // An id pand does not know is a 404 here too, not a broken pand: the
+        // find box tells the two apart (2026-11-17).
+        Err(e) if e.contains(": 404 ") => err(StatusCode::NOT_FOUND, e),
         Err(e) => err(StatusCode::BAD_GATEWAY, e),
     }
 }
