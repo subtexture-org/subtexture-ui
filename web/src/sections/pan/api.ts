@@ -57,8 +57,9 @@ export interface Health {
   pand_url: string
   error?: string
   queue: QueueStatus
-  /** Who pand takes this server's caller to be: an agent IRI, or null. */
-  caller?: string | null
+  /** Who pand takes this server's caller to be: an agent IRI, or, once a
+   *  service acts for someone, {agent, actor} as Syrinx already answers. */
+  caller?: string | { agent?: string | null; actor?: string | null } | null
   /** Why no owner token is sent, as git-lex said it; null when one is. */
   identity_note?: string | null
 }
@@ -138,6 +139,17 @@ export function mediaIdIn(text: string): string | null {
   t = t.replace(/\.[A-Za-z0-9]{2,5}$/, '')
   t = t.split('-').pop() ?? ''
   return /^[a-z0-9]{6,12}$/.test(t) ? t : null
+}
+
+/** The caller as one short line: "4d243730", or "4d243730 via subtexture-ui"
+ *  when a service acts for them; null when unknown. Either shape. */
+export function callerLine(c: Health['caller']): string | null {
+  if (!c) return null
+  const agent = typeof c === 'string' ? c : c.agent
+  const actor = typeof c === 'string' ? null : c.actor
+  if (!agent) return null
+  const short = agent.split('/').pop()?.slice(0, 8) ?? agent
+  return actor ? `${short} via ${actor}` : short
 }
 
 export const getRegions = (store: string, id: string) => json<Regions>(`/api/pan/stores/${store}/regions/${id}`)

@@ -6,7 +6,7 @@
   // of their first item; one filter box finds a set of either kind
   // (goodlux, 2026-11-13).
   import type { Store, IndexState, Health, Videos } from './api'
-  import { hasPhoto, mediaIdIn } from './api'
+  import { hasPhoto, mediaIdIn, callerLine } from './api'
   import { count, day } from './format'
   import Section from './Section.svelte'
   import Keys from './Keys.svelte'
@@ -259,8 +259,8 @@
       <br />
       <!-- Whether pand knows who is asking: only when the owner started this
            server himself (goodlux, 2026-11-16). -->
-      <span title={health.caller ?? health.identity_note ?? ''}>
-        {#if health.caller}caller {health.caller.split('/').pop()?.slice(0, 8)}{:else}caller unknown{/if}
+      <span title={health.caller ? JSON.stringify(health.caller) : (health.identity_note ?? '')}>
+        caller {callerLine(health.caller) ?? 'unknown'}
       </span>
     {:else if health}
       <span class="warn">{health.error ?? 'pand is not answering'}</span>
