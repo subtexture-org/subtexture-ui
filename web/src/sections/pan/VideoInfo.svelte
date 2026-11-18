@@ -67,7 +67,7 @@
 <aside class="tint tint-video">
   {#if video}
     <header class="head">
-      <div class="idline"><code class="id">{video.id}</code><Copy text={video.id} /></div>
+      <div class="idline"><code class="id">{video.id}</code><Copy text={video.id} type="Video" /></div>
       <p class="marks">
         <span class="stars">{video.rating ? '★'.repeat(video.rating) : 'no stars'}</span>
         ·
@@ -108,7 +108,7 @@
         {#each setsHere as s (s.id)}
           <li class="row">
             <button class:on={vset === s.id} onclick={() => onvset(s.id)} title="{s.id} · {count(s.count)} clips">{s.id}</button>
-            <Copy text={s.id} />
+            <Copy text={s.id} type="VideoSet" />
           </li>
         {/each}
       </ul>

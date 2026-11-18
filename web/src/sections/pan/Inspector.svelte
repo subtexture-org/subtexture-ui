@@ -139,7 +139,7 @@
 <aside class="tint tint-photo">
   {#if id && images}
     <header class="head">
-      <div class="idline"><code class="id">{id}</code><Copy text={id} /></div>
+      <div class="idline"><code class="id">{id}</code><Copy text={id} type="Image" /></div>
       <p class="date tint tint-date">{when(images.t[cursor])}</p>
       <p class="marks">
         <span class="stars">{images.rating[cursor] ? '★'.repeat(images.rating[cursor]) : 'no stars'}</span>
@@ -195,7 +195,7 @@
               <button class:on={set === s.id} onclick={() => onset(s.id)} title="{s.id} · {count(s.count)}">
                 <span class="name">{s.id}</span>
               </button>
-              <Copy text={s.id} />
+              <Copy text={s.id} type="ImageSet" />
             </li>
           {/each}
         </ul>

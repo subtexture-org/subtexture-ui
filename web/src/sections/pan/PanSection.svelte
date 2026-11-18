@@ -745,10 +745,10 @@
       <span class="storename">{current.name}</span>
       {#if kind === 'videos'}
         <span class="setname">{vset ?? 'All videos'}</span>
-        {#if vset}<Copy text={vset} />{/if}
+        {#if vset}<Copy text={vset} type="VideoSet" />{/if}
       {:else}
         <span class="setname">{set ?? 'All photos'}</span>
-        {#if set}<Copy text={set} />{/if}
+        {#if set}<Copy text={set} type="ImageSet" />{/if}
       {/if}
     {/if}
     {#if kind === 'videos'}
