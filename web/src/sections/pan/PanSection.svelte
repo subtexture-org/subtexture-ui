@@ -45,6 +45,13 @@
   let vcols = $state(1)
   const vlist = $derived(videos ? (vset ? videos.videos.filter((v) => v.sets.includes(vset!)) : videos.videos) : [])
   const vhere = $derived(vlist[vcursor] ?? null)
+  // The clips made from the photo under the cursor, newest first. The clip
+  // holds the link to its still; this reads the same link from the image's
+  // end, so pand needs nothing new (goodlux, 2026-11-17).
+  const clipsHere = $derived.by(() => {
+    const id = images && cursor >= 0 ? images.ids[cursor] : null
+    return id && videos ? videos.videos.filter((v) => v.stills.includes(id)) : []
+  })
   /** The open clips as the filmstrip reads them: ids, stars, flags. */
   const vstrip = $derived({ ids: vlist.map((v) => v.id), rating: vlist.map((v) => v.rating), flag: vlist.map((v) => v.flag) })
   // Raw, not deep: 200,000-long columns would cost a proxy per element. A
@@ -337,6 +344,18 @@
     playing = false
     const k = vlist.findIndex((x) => x.id === id)
     if (k >= 0) vcursor = k
+    writeHash()
+  }
+
+  /** From a photo to a clip made from it, in All videos, ready to play. */
+  function openClip(id: string) {
+    const k = videos ? videos.videos.findIndex((v) => v.id === id) : -1
+    if (k < 0) return
+    kind = 'videos'
+    vset = null
+    vcursor = k
+    paused = false
+    playing = true
     writeHash()
   }
 
@@ -840,7 +859,7 @@
       {#if kind === 'videos'}
         <VideoInfo video={vhere} sets={videos?.sets ?? []} {vset} onvset={openVideos} onstill={openStill} />
       {:else}
-        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet}>
+        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet} clips={clipsHere} onclip={openClip}>
           {#snippet extra()}
             <SegPanel
               on={seg}

@@ -8,9 +8,9 @@
   // screenshots as much as for generated images. File, rating, sets and all
   // facts are there for every image. Description and Generation appear only
   // when the image has facts of that kind.
-  import type { Facts, Images, SetInfo } from './api'
-  import { factsOf, getSetsOf } from './api'
-  import { when, count, localName, namespaceOf, prefixOf } from './format'
+  import type { Facts, Images, SetInfo, Video } from './api'
+  import { factsOf, getSetsOf, thumbUrl } from './api'
+  import { when, count, length, localName, namespaceOf, prefixOf } from './format'
   import Section from './Section.svelte'
   import Copy from './Copy.svelte'
   import type { Snippet } from 'svelte'
@@ -21,10 +21,14 @@
     cursor: number
     set: string | null
     onset: (set: string | null) => void
+    /** The clips made from this image: a clip's "made from", read the
+     *  other way round (goodlux, 2026-11-17). */
+    clips?: Video[]
+    onclip?: (id: string) => void
     /** Drawn after the texts: the SAM 3 section. */
     extra?: Snippet
   }
-  let { store, images, cursor, set, onset, extra }: Props = $props()
+  let { store, images, cursor, set, onset, clips = [], onclip, extra }: Props = $props()
 
   const id = $derived(images && cursor >= 0 && cursor < images.ids.length ? images.ids[cursor] : null)
   let facts = $state<Facts | null>(null)
@@ -163,6 +167,21 @@
       {#if !texts.length}<p class="empty pad">no caption or prompt on this image</p>{/if}
     {/if}
 
+    {#if clips.length}
+      <div class="tint tint-wrap tint-video">
+      <Section key="clips" title="videos made from this" aside={count(clips.length)}>
+        <div class="stills">
+          {#each clips as c (c.id)}
+            <button class="still" onclick={() => onclip?.(c.id)} title="open clip {c.id} in All videos">
+              <img src={thumbUrl(c.id)} alt="" />
+              <code>{c.id}{#if c.duration != null}{' · '}{length(c.duration)}{/if}</code>
+            </button>
+          {/each}
+        </div>
+      </Section>
+      </div>
+    {/if}
+
     <Section key="sets" title="sets" aside={sets ? count(sets.length) : null}>
       {#if sets === null}
         <p class="empty">…</p>
@@ -240,6 +259,12 @@
   .path { font-size: 0.7rem; }
   .text { margin: 0; font-size: 0.8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   .head { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--rule); }
+  .stills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .still { border: 0; padding: 0; background: none; display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+  .still img { width: 96px; height: 96px; object-fit: contain; background: var(--stage-cell); display: block; }
+  .still code { font-size: 0.68rem; }
+  .still:hover { background: none; }
+  .still:hover img { outline: 2px solid var(--ink); }
   .idline { display: flex; gap: 0.5rem; align-items: center; }
   .sets .row { display: flex; align-items: center; gap: 0.3rem; }
   .sets .row button { flex: 1; }

@@ -132,8 +132,12 @@
   // text's length, kept between small-but-readable and comfortably large.
   let w = $state(0)
   let h = $state(0)
+  // A short text is sized as if it were a typical photo's request and
+  // caption, so a clip with a one-line description reads at the same size
+  // as a photo and does not grow to fill the room (goodlux, 2026-11-17).
+  const TYPICAL = 1600
   const fs = $derived.by(() => {
-    const chars = Math.max(asked?.length ?? 0, hasCaption ? (long?.length ?? 0) + (short?.length ?? 0) : (described?.length ?? 0), 200)
+    const chars = Math.max(asked?.length ?? 0, hasCaption ? (long?.length ?? 0) + (short?.length ?? 0) : (described?.length ?? 0), TYPICAL)
     const area = Math.max(0, w / 2 - 40) * Math.max(0, h - 70)
     // A monospace letter takes about 0.6 × 1.5 of its size squared; the
     // rest allows for short lines and the gaps between paragraphs.
