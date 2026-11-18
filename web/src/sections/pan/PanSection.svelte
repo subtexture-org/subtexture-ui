@@ -590,6 +590,7 @@
       else if (e.key === ' ' && playing) paused = !paused
       else if (e.key === 'Enter' || e.key === ' ') (playing = !playing), (paused = false)
       else if (e.key === 'Escape' || e.code === 'KeyG') playing = false
+      else if (e.code === 'KeyT') adv ? setText(text.on ? { colour: !text.colour } : { on: true, colour: true }) : setText({ on: !text.on })
       else if (e.key === '=' || e.key === '+') setSize(size + 40)
       else if (e.key === '-' || e.key === '_') setSize(size - 40)
       else done = false
@@ -773,10 +774,9 @@
     >pose overlay</button>
     <button
       class="segbtn"
-      class:on={text.on && kind === 'photos'}
-      disabled={kind !== 'photos'}
+      class:on={text.on}
       onclick={() => setText({ on: !text.on })}
-      title={kind === 'photos' ? `the render request and the caption, over the full-size image: ${text.on ? 'on' : 'off'} (T; Shift-T colours nouns, verbs and adjectives)` : 'the text overlay is for photos'}
+      title={`${kind === 'photos' ? 'the render request and the caption, over the full-size image' : 'the render prompt and the description, over the clip while it plays'}: ${text.on ? 'on' : 'off'} (T; Shift-T colours nouns, verbs and adjectives)`}
     >text overlay</button>
     <input
       class="textdial"
@@ -785,7 +785,6 @@
       max="1"
       step="0.05"
       value={text.opacity}
-      disabled={kind !== 'photos'}
       oninput={(e) => setText({ opacity: Number(e.currentTarget.value) })}
       onchange={(e) => e.currentTarget.blur()}
       title="how strongly the text overlay shows: {Math.round(text.opacity * 100)}%"
@@ -814,7 +813,7 @@
         {:else if !vlist.length}
           <p class="state">{vset ? 'no videos in this set' : 'no videos in this store'}</p>
         {:else if playing && vhere}
-          <VideoPlayer video={vhere} bind:paused onclose={() => (playing = false)} />
+          <VideoPlayer video={vhere} bind:paused onclose={() => (playing = false)} textOpacity={text.on ? text.opacity : null} textColour={text.colour} />
         {:else}
           <VideoGrid videos={vlist} cursor={vcursor} {size} bind:cols={vcols} onpick={vmove} onopen={(i) => (vmove(i), (playing = true))} />
         {/if}

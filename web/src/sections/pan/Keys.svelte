@@ -37,6 +37,8 @@
     [['P', 'X', 'U'], 'pick / reject / no flag'],
     [['⇧ + mark'], 'mark, then next'],
     [['=', '-'], 'bigger / smaller'],
+    [['T'], 'render prompt and description on / off'],
+    [['⇧T'], 'colour its nouns, verbs, adjectives'],
     [['Tab', '⇧Tab'], 'hide side panels / all'],
   ]
   const rows = $derived(kind === 'videos' ? VIDEOS : PHOTOS)

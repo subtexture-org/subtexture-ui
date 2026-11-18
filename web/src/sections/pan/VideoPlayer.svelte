@@ -6,13 +6,17 @@
   // playlist, no ordering. That is the video app's.
   import type { Video } from './api'
   import { thumbUrl, mediaUrl } from './api'
+  import TextOverlay from './TextOverlay.svelte'
 
   interface Props {
     video: Video
     onclose: () => void
     paused?: boolean
+    /** The render prompt and the description over the clip, at this strength; null is off. */
+    textOpacity?: number | null
+    textColour?: boolean
   }
-  let { video, onclose, paused = $bindable(false) }: Props = $props()
+  let { video, onclose, paused = $bindable(false), textOpacity = null, textColour = true }: Props = $props()
 </script>
 
 <div class="player">
@@ -29,6 +33,8 @@
       onfocus={(e) => e.currentTarget.blur()}
     ></video>
   {/key}
+  <!-- Clear of the player's own controls along the foot, so they still take the mouse. -->
+  {#if textOpacity != null}<TextOverlay id={video.id} opacity={textOpacity} colour={textColour} foot={64} />{/if}
   <button class="close" tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={onclose} title="back to the grid (Esc)">✕</button>
 </div>
 
@@ -44,5 +50,6 @@
     color: #fff;
     font-size: 0.8rem;
     padding: 0.2rem 0.45rem;
+    z-index: 4;
   }
 </style>

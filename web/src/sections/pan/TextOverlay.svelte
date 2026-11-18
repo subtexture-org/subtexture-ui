@@ -23,8 +23,10 @@
     segOnly?: string | null
     onseghover?: (label: string | null) => void
     onsegsolo?: (label: string | null) => void
+    /** Room left clear at the foot, in pixels: a clip's own controls sit there. */
+    foot?: number
   }
-  let { id, opacity, colour, regions = null, segOnly = null, onseghover, onsegsolo }: Props = $props()
+  let { id, opacity, colour, regions = null, segOnly = null, onseghover, onsegsolo, foot = 0 }: Props = $props()
 
   let facts = $state<Facts | null>(null)
   let error = $state<string | null>(null)
@@ -66,10 +68,15 @@
   const prompt = $derived(pick('renderPrompt'))
   const asked = $derived(request ?? prompt)
   const askedName = $derived(request || !prompt ? 'render request' : 'render prompt')
+  // The right column is the caption where there is one. A clip has none
+  // yet, so it shows Pan's description of the clip under that name
+  // (goodlux, 2026-11-17).
+  const described = $derived(pick('description'))
   const short = $derived(pick('shortCaption'))
   const long = $derived(pick('longCaption'))
   const askedParts = $derived(asked ? parts(asked) : [])
-  const seenParts = $derived(long ? parts(long) : [])
+  const hasCaption = $derived(!!(short || long))
+  const seenParts = $derived(long ? parts(long) : !short && described ? parts(described) : [])
 
   // Each paragraph's words by kind, filled in as the tagger answers; until
   // then, and with colours off, the paragraph is drawn plain.
@@ -126,7 +133,7 @@
   let w = $state(0)
   let h = $state(0)
   const fs = $derived.by(() => {
-    const chars = Math.max(asked?.length ?? 0, (long?.length ?? 0) + (short?.length ?? 0), 200)
+    const chars = Math.max(asked?.length ?? 0, hasCaption ? (long?.length ?? 0) + (short?.length ?? 0) : (described?.length ?? 0), 200)
     const area = Math.max(0, w / 2 - 40) * Math.max(0, h - 70)
     // A monospace letter takes about 0.6 × 1.5 of its size squared; the
     // rest allows for short lines and the gaps between paragraphs.
@@ -149,19 +156,19 @@
   {:else if ws}{#each ws as w, i (i)}{w.pre}<span class={w.kind}>{w.text}</span>{w.post}{/each}{:else}{text}{/if}
 {/snippet}
 
-<div class="text" bind:clientWidth={w} bind:clientHeight={h} style="--o: {opacity}; font-size: {fs}px">
+<div class="text" bind:clientWidth={w} bind:clientHeight={h} style="--o: {opacity}; font-size: {fs}px; bottom: {12 + foot}px">
   {#if error}
     <p class="note">could not read this image's texts: {error}</p>
   {:else if facts}
     <section>
       <h5>{askedName}</h5>
-      {#each askedParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{@render body(p.body)}</p>{:else}<p class="note">no render request on this image</p>{/each}
+      {#each askedParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{@render body(p.body)}</p>{:else}<p class="note">no render request or render prompt here</p>{/each}
     </section>
     <section>
-      <h5>caption</h5>
+      <h5>{hasCaption || !described ? 'caption' : 'description'}</h5>
       {#if short}<p class="lead">{@render body(short)}</p>{/if}
       {#each seenParts as p, i (i)}<p>{#if p.head}<b>{p.head}</b>{' '}{/if}{@render body(p.body)}</p>{/each}
-      {#if !short && !long}<p class="note">no caption on this image yet</p>{/if}
+      {#if !hasCaption && !described}<p class="note">no caption here yet</p>{/if}
     </section>
   {/if}
 </div>
