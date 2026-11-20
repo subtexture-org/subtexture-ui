@@ -59,7 +59,7 @@ impl GitlexState {
     }
 
     pub async fn health(&self) -> Health {
-        match self.lexd.get("/health").await {
+        match self.lexd.health().await {
             Ok(h) => Health {
                 up: true,
                 url: self.lexd.base().to_string(),
@@ -166,13 +166,12 @@ async fn api_souls(State(s): S) -> Response {
     let rows = futures_util::future::join_all(souls.into_iter().map(|soul| {
         let lexd = s.lexd.clone();
         async move {
-            let c = SparqlClient::for_soul(lexd.http().clone(), lexd.base(), &soul.genesis);
+            let c = SparqlClient::for_soul(lexd.http().clone(), lexd.soul_base(&soul.genesis));
             let q = "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/> \
                      SELECT (COUNT(DISTINCT ?c) AS ?n) (MAX(?t) AS ?last) WHERE { \
                      GRAPH <git-lex/NamedGraph/commits> { \
                      ?c g2:ordinalDerived ?o ; g2:committer ?s . ?s g2:xsdDateTimeDerived ?t } }";
-            let info_path = format!("/soul/{}/info", soul.genesis);
-            let (info, count) = tokio::join!(lexd.get(&info_path), c.query::<CountRow>(q));
+            let (info, count) = tokio::join!(lexd.soul_get(&soul.genesis, "/info"), c.query::<CountRow>(q));
             let info = info.unwrap_or(Value::Null);
             let count = count.ok().and_then(|v| v.into_iter().next()).unwrap_or_default();
             let kit = info.get("kit").and_then(Value::as_str).map(String::from);
@@ -240,7 +239,7 @@ async fn api_layout_meta(State(s): S, AxPath(genesis): AxPath<String>) -> Respon
             .into_response();
     }
     let commits_behind = soul.commits_behind.map(|n| n as usize);
-    let built = match layout_api::build_from_server(s.lexd.http(), s.lexd.base(), &genesis, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
+    let built = match layout_api::build_from_server(s.lexd.http(), &s.lexd.soul_base(&genesis), &genesis, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
         Ok(l) => l,
         Err(e) => return err(StatusCode::BAD_GATEWAY, e),
     };
@@ -354,6 +353,11 @@ async fn proxy_sparql(State(s): S, AxPath(genesis): AxPath<String>, headers: Hea
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/sparql-query")
         .to_string();
+    // After a restart of this server the page may ask before any list of
+    // souls has been read; read one so the address is in the right shape.
+    if !s.lexd.has_looked() {
+        let _ = s.lexd.souls().await;
+    }
     let r = s
         .lexd
         .http()

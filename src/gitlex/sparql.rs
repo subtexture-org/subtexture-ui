@@ -30,9 +30,9 @@ pub struct SparqlClient {
 }
 
 impl SparqlClient {
-    /// One soul on the daemon, addressed by its genesis sha.
-    pub fn for_soul(http: reqwest::Client, daemon: &str, genesis: &str) -> Self {
-        Self { http, base: format!("{daemon}/soul/{genesis}") }
+    /// One soul on the daemon, at the address `Daemon::soul_base` gives.
+    pub fn for_soul(http: reqwest::Client, soul_base: String) -> Self {
+        Self { http, base: soul_base }
     }
 
     /// Run a query and flatten the bindings into plain rows.

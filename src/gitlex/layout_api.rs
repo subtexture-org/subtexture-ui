@@ -84,13 +84,13 @@ pub fn store(cache_root: &Path, genesis: &str, head: &str, l: &Layout) -> Result
 /// (`synced_to`), which is the moment every query here describes.
 pub async fn build_from_server(
     http: &reqwest::Client,
-    daemon: &str,
+    soul_base: &str,
     genesis: &str,
     root: &str,
     store_head: &str,
     commits_behind: Option<usize>,
 ) -> Result<Layout, String> {
-    let c = SparqlClient::for_soul(http.clone(), daemon, genesis);
+    let c = SparqlClient::for_soul(http.clone(), soul_base.to_string());
     let sh = store_head.to_string();
     let tree = c.query::<layout::PathRow>(&layout::q_filetree(&sh)).await?;
     if tree.is_empty() {
