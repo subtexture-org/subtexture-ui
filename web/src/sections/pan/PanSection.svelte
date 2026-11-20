@@ -173,18 +173,18 @@
   }
 
   // The address bar carries store, set and image, so a view can be sent to
-  // someone or come back after a reload: #<store>/<set>/<image>, with an
-  // empty set for All photos. Videos are #<store>/@videos[:<set>]/<video>;
+  // someone or come back after a reload: #<org>/<store>/<set>/<image>, with an
+  // empty set for All photos. Videos are #<org>/<store>/@videos[:<set>]/<video>;
   // no image set id starts with @.
   const VIDEOS = '@videos'
   function writeHash() {
     if (!current) return
-    if (kind === 'videos') writeAddress('pan', [current.id, vset ? `${VIDEOS}:${vset}` : VIDEOS, vhere?.id ?? ''])
-    else writeAddress('pan', [current.id, set ?? '', images?.ids[cursor] ?? ''])
+    if (kind === 'videos') writeAddress('pan', [...current.id.split('/'), vset ? `${VIDEOS}:${vset}` : VIDEOS, vhere?.id ?? ''])
+    else writeAddress('pan', [...current.id.split('/'), set ?? '', images?.ids[cursor] ?? ''])
   }
   function readHash(): [string | null, string | null, string | null] {
-    const [s, t, i] = readAddress('pan')
-    return [s || null, t || null, i || null]
+    const [o, s, t, i] = readAddress('pan')
+    return [o && s ? `${o}/${s}` : null, t || null, i || null]
   }
 
   let indexTimer: ReturnType<typeof setTimeout> | undefined

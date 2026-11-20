@@ -169,7 +169,7 @@ async fn api_souls(State(s): S) -> Response {
             let c = SparqlClient::for_soul(lexd.http().clone(), lexd.base(), &soul.genesis);
             let q = "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/> \
                      SELECT (COUNT(DISTINCT ?c) AS ?n) (MAX(?t) AS ?last) WHERE { \
-                     GRAPH <https://repolex.ai/git-lex/NamedGraph/commits> { \
+                     GRAPH <git-lex/NamedGraph/commits> { \
                      ?c g2:ordinalDerived ?o ; g2:committer ?s . ?s g2:xsdDateTimeDerived ?t } }";
             let info_path = format!("/soul/{}/info", soul.genesis);
             let (info, count) = tokio::join!(lexd.get(&info_path), c.query::<CountRow>(q));
@@ -240,7 +240,7 @@ async fn api_layout_meta(State(s): S, AxPath(genesis): AxPath<String>) -> Respon
             .into_response();
     }
     let commits_behind = soul.commits_behind.map(|n| n as usize);
-    let built = match layout_api::build_from_server(s.lexd.http(), s.lexd.base(), &genesis, &built_to, commits_behind).await {
+    let built = match layout_api::build_from_server(s.lexd.http(), s.lexd.base(), &genesis, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
         Ok(l) => l,
         Err(e) => return err(StatusCode::BAD_GATEWAY, e),
     };

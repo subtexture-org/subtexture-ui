@@ -15,8 +15,24 @@ use std::time::Duration;
 /// Where pand listens unless told otherwise.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:7401";
 pub const PAN: &str = "https://repolex.ai/ontology/pan/";
-pub const IMAGE_PREFIX: &str = "https://repolex.ai/pan/Image/";
-pub const SET_PREFIX: &str = "https://repolex.ai/pan/ImageSet/";
+/// Where every stored address begins. A store's own things go on with
+/// `{org}/{store}/pan/{Class}/{id}`, and a store is named `{org}/{store}`
+/// everywhere, in pand's URLs and in ours (goodlux, 2026-11-20).
+pub const ROOT: &str = "https://repolex.ai/";
+
+/// The stored address of one thing in one store.
+pub fn iri(store: &str, class: &str, id: &str) -> String {
+    format!("{ROOT}{store}/pan/{class}/{id}")
+}
+
+/// The short id in a stored address of the given class, whichever store it
+/// is in; None for any other address.
+pub fn local<'a>(iri: &'a str, class: &str) -> Option<&'a str> {
+    let rest = iri.strip_prefix(ROOT)?;
+    let mark = format!("/pan/{class}/");
+    let at = rest.find(&mark)?;
+    Some(&rest[at + mark.len()..])
+}
 
 #[derive(Clone)]
 pub struct Pand {
@@ -81,7 +97,7 @@ impl Pand {
     }
 
     pub async fn get(&self, path: &str) -> Result<Value, String> {
-        let url = format!("{}{path}", self.base);
+        let url = format!("{}/pan{path}", self.base);
         let r = self.send(|| self.http.get(&url)).await.map_err(|e| self.down(e))?;
         let status = r.status();
         if !status.is_success() {
@@ -92,7 +108,7 @@ impl Pand {
 
     /// Bytes and content type, for thumbnails and full images.
     pub async fn bytes(&self, path: &str) -> Result<(Vec<u8>, String), (u16, String)> {
-        let url = format!("{}{path}", self.base);
+        let url = format!("{}/pan{path}", self.base);
         let r = self.send(|| self.http.get(&url)).await.map_err(|e| (502, self.down(e)))?;
         let status = r.status();
         if !status.is_success() {
@@ -113,7 +129,7 @@ impl Pand {
     /// Range header goes to pand as it came, so pand's 206 and Content-Range
     /// come back as pand wrote them.
     pub async fn stream(&self, path: &str, range: Option<&str>) -> Result<reqwest::Response, (u16, String)> {
-        let url = format!("{}{path}", self.base);
+        let url = format!("{}/pan{path}", self.base);
         let r = self
             .send(|| {
                 let req = self.http.get(&url);
@@ -135,7 +151,7 @@ impl Pand {
     /// error, never an empty answer: "pand could not run it" and "nothing
     /// matched" must not look the same.
     pub async fn select(&self, store: &str, vars: &[&str], query: &str) -> Result<Vec<Row>, String> {
-        let url = format!("{}/stores/{store}/sparql", self.base);
+        let url = format!("{}/pan/{store}/sparql", self.base);
         let r = self
             .send(|| {
                 self.http
@@ -171,7 +187,7 @@ impl Pand {
     pub async fn changed(&self, store: &str, since: &str) -> Result<(Vec<(String, u8, i8)>, String), String> {
         // An RFC3339 time: only + and : need escaping in a query string.
         let since = since.replace('+', "%2B").replace(':', "%3A");
-        let v = self.get(&format!("/stores/{store}/images?since={since}")).await?;
+        let v = self.get(&format!("/{store}/images?since={since}")).await?;
         let snapshot = v.get("snapshot").and_then(Value::as_str).ok_or("pand: no snapshot in /images")?.to_string();
         let rows = v
             .get("images")
@@ -201,7 +217,7 @@ impl Pand {
     }
 
     async fn post(&self, path: &str, body: Value) -> Result<(), String> {
-        let url = format!("{}{path}", self.base);
+        let url = format!("{}/pan{path}", self.base);
         let r = self.send(|| self.http.post(&url).json(&body)).await.map_err(|e| self.down(e))?;
         let status = r.status();
         if status.is_success() {
@@ -229,6 +245,11 @@ fn with(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBu
 
 /// Store and image ids go into URLs and queries unescaped, so only plain
 /// ones are accepted. pand's own ids are lowercase letters and digits.
+/// A store's name: `{org}/{store}`, each half an id.
+pub fn valid_store(store: &str) -> bool {
+    store.split_once('/').is_some_and(|(o, s)| valid_id(o) && valid_id(s))
+}
+
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
         && !id.starts_with('.')
@@ -247,7 +268,7 @@ mod tests {
         let without = Arc::new(AtomicUsize::new(0));
         let (w, n) = (with_token.clone(), without.clone());
         let app = Router::new().route(
-            "/whoami",
+            "/pan/whoami",
             get(move |h: HeaderMap| {
                 let (w, n) = (w.clone(), n.clone());
                 async move {

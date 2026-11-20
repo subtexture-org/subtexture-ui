@@ -151,7 +151,7 @@ impl Queue {
                 self.wake.notified().await;
                 continue;
             };
-            let id = key.split_once('/').map(|(_, id)| id).unwrap_or(&key).to_string();
+            let id = key.rsplit_once('/').map(|(_, id)| id).unwrap_or(&key).to_string();
             let (set, unset) = mark.to_pand();
             let mut r = Ok(());
             if !set.is_empty() {

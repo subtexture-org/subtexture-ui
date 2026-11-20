@@ -6,14 +6,11 @@
 //! it was made from (goodlux, 2026-11-12). Watching, ordering and remixing
 //! belong to a video app of their own.
 
-use super::pand::{PAN, Pand};
+use super::pand::{PAN, Pand, local};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
-pub const VIDEO_PREFIX: &str = "https://repolex.ai/pan/Video/";
-pub const VIDEOSET_PREFIX: &str = "https://repolex.ai/pan/VideoSet/";
-const STILL_PREFIX: &str = "https://repolex.ai/pan/Image/";
 
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct Video {
@@ -66,7 +63,7 @@ pub async fn list(pand: &Pand, store: &str) -> Result<Videos, String> {
         "PREFIX pan: <{PAN}> SELECT ?v ?r ?p ?x WHERE {{ ?v a pan:Video . \
          {{ ?v pan:rating ?r }} UNION {{ ?v pan:isPicked ?p }} UNION {{ ?v pan:isRejected ?x }} }}"
     );
-    let sets_path = format!("/stores/{store}/videosets");
+    let sets_path = format!("/{store}/videosets");
     let (rows, marks, sets) = tokio::join!(
         pand.select(store, &["v", "c", "m", "dur", "w", "h", "r"], &q),
         pand.select(store, &["v", "r", "p", "x"], &marks),
@@ -79,7 +76,7 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand
     let parse = |d: &str| chrono::DateTime::parse_from_rfc3339(d).ok().map(|t| t.timestamp());
     let mut by_id: HashMap<String, Video> = HashMap::new();
     for r in rows {
-        let Some(id) = r[0].as_deref().and_then(|v| v.strip_prefix(VIDEO_PREFIX)) else { continue };
+        let Some(id) = r[0].as_deref().and_then(|v| local(v, "Video")) else { continue };
         let v = by_id.entry(id.to_string()).or_insert_with(|| Video { id: id.to_string(), ..Default::default() });
         let made = r[2].as_deref().and_then(parse).or_else(|| r[1].as_deref().and_then(parse));
         if let Some(t) = made {
@@ -89,20 +86,20 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand
         v.width = v.width.or_else(|| r[4].as_deref().and_then(|x| x.parse().ok()));
         v.height = v.height.or_else(|| r[5].as_deref().and_then(|x| x.parse().ok()));
         if let Some(rel) = r[6].as_deref() {
-            let (list, local) = if let Some(s) = rel.strip_prefix(VIDEOSET_PREFIX) {
+            let (list, short) = if let Some(s) = local(rel, "VideoSet") {
                 (&mut v.sets, s)
-            } else if let Some(s) = rel.strip_prefix(STILL_PREFIX) {
+            } else if let Some(s) = local(rel, "Image") {
                 (&mut v.stills, s)
             } else {
                 continue;
             };
-            if !list.iter().any(|x| x == local) {
-                list.push(local.to_string());
+            if !list.iter().any(|x| x == short) {
+                list.push(short.to_string());
             }
         }
     }
     for r in marks {
-        let Some(v) = r[0].as_deref().and_then(|v| v.strip_prefix(VIDEO_PREFIX)).and_then(|id| by_id.get_mut(id)) else { continue };
+        let Some(v) = r[0].as_deref().and_then(|v| local(v, "Video")).and_then(|id| by_id.get_mut(id)) else { continue };
         if let Some(n) = r[1].as_deref().and_then(|x| x.parse::<u8>().ok()) {
             v.rating = n.min(5);
         }
@@ -124,7 +121,7 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand
         .map(|a| {
             a.iter()
                 .filter_map(|s| {
-                    let id = s.get("iri")?.as_str()?.strip_prefix(VIDEOSET_PREFIX)?.to_string();
+                    let id = local(s.get("iri")?.as_str()?, "VideoSet")?.to_string();
                     let description = s.get("description").and_then(Value::as_str).map(String::from);
                     let created = s.get("created_date").and_then(Value::as_str).and_then(parse).unwrap_or(0);
                     Some(VideoSet { id, description, count: 0, first: created, last: created })
@@ -146,6 +143,7 @@ pub fn assemble(store: &str, rows: Vec<super::pand::Row>, marks: Vec<super::pand
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pan::pand::iri;
     use serde_json::json;
 
     fn row(v: &[Option<&str>]) -> super::super::pand::Row {
@@ -154,10 +152,10 @@ mod tests {
 
     #[test]
     fn groups_rows_into_videos_with_their_sets_and_stills() {
-        let a = format!("{VIDEO_PREFIX}a");
-        let b = format!("{VIDEO_PREFIX}b");
-        let set = format!("{VIDEOSET_PREFIX}film");
-        let still = format!("{STILL_PREFIX}s1");
+        let a = iri("o/s", "Video", "a");
+        let b = iri("o/s", "Video", "b");
+        let set = iri("o/s", "VideoSet", "film");
+        let still = iri("o/s", "Image", "s1");
         let rows = vec![
             row(&[Some(&a), Some("2026-11-12T06:00:00-08:00"), Some("2026-11-11T23:00:00-08:00"), Some("12.042"), Some("1280"), Some("1728"), Some(&set)]),
             row(&[Some(&a), Some("2026-11-12T06:00:00-08:00"), Some("2026-11-11T23:00:00-08:00"), Some("12.042"), Some("1280"), Some("1728"), Some(&still)]),
@@ -166,9 +164,9 @@ mod tests {
         ];
         let sets = json!([
             {"iri": set, "description": "a film", "created_date": "2026-11-12T04:00:00-08:00"},
-            {"iri": format!("{VIDEOSET_PREFIX}empty"), "created_date": "2026-11-01T04:00:00-08:00"}
+            {"iri": iri("o/s", "VideoSet", "empty"), "created_date": "2026-11-01T04:00:00-08:00"}
         ]);
-        let marks = vec![row(&[Some(&format!("{VIDEO_PREFIX}a")), Some("4"), None, None]), row(&[Some(&format!("{VIDEO_PREFIX}a")), None, Some("true"), None])];
+        let marks = vec![row(&[Some(&iri("o/s", "Video", "a")), Some("4"), None, None]), row(&[Some(&iri("o/s", "Video", "a")), None, Some("true"), None])];
         let v = assemble("s", rows, marks, &sets);
         assert_eq!(v.videos.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["b", "a"]);
         let a = &v.videos[1];

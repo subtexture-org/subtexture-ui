@@ -23,7 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use index::Index;
-use pand::{Pand, valid_id};
+use pand::{Pand, valid_id, valid_store};
 use queue::{Mark, Queue};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -121,18 +121,22 @@ pub fn router(state: Arc<PanState>) -> Router {
     Router::new()
         .route("/health", get(api_health))
         .route("/stores", get(api_stores))
-        .route("/stores/{store}/index", get(api_index))
-        .route("/stores/{store}/images", get(api_images))
-        .route("/stores/{store}/marks", post(api_marks))
-        .route("/stores/{store}/rebuild", post(api_rebuild))
-        .route("/stores/{store}/sets-of/{id}", get(api_sets_of))
-        .route("/stores/{store}/videos", get(api_videos))
-        .route("/stores/{store}/regions/{id}", get(api_regions))
-        .route("/stores/{store}/poses/{id}", get(api_poses))
+        .route("/stores/{org}/{store}/index", get(api_index))
+        .route("/stores/{org}/{store}/images", get(api_images))
+        .route("/stores/{org}/{store}/marks", post(api_marks))
+        .route("/stores/{org}/{store}/rebuild", post(api_rebuild))
+        .route("/stores/{org}/{store}/sets-of/{id}", get(api_sets_of))
+        .route("/stores/{org}/{store}/videos", get(api_videos))
+        .route("/stores/{org}/{store}/regions/{id}", get(api_regions))
+        .route("/stores/{org}/{store}/poses/{id}", get(api_poses))
         .route("/thumb/{id}", get(api_thumb))
         .route("/media/{id}", get(api_media))
         .route("/facts/{id}", get(api_facts))
         .with_state(state)
+}
+
+fn check_store(store: &str) -> Result<(), Response> {
+    if valid_store(store) { Ok(()) } else { Err(err(StatusCode::BAD_REQUEST, format!("`{store}` is not a store; a store is org/store"))) }
 }
 
 fn check(id: &str) -> Result<(), Response> {
@@ -142,7 +146,7 @@ fn check(id: &str) -> Result<(), Response> {
 // ------------------------------------------------------------------ indexes
 
 fn cache_path(s: &PanState, store: &str) -> PathBuf {
-    s.data.join("index").join(format!("{store}.json"))
+    s.data.join("index").join(format!("{}.json", store.replace('/', ".")))
 }
 
 /// Start building a store's index unless it is already being built. The
@@ -385,7 +389,9 @@ async fn api_stores(State(s): S) -> Response {
     let out: Vec<Value> = list
         .iter()
         .map(|st| {
-            let id = st.get("id").and_then(Value::as_str).unwrap_or_default();
+            let part = |k: &str| st.get(k).and_then(Value::as_str).unwrap_or_default();
+            let id = format!("{}/{}", part("org"), part("store"));
+            let id = id.as_str();
             let root = st.get("root").and_then(Value::as_str).unwrap_or_default();
             let c = counts.get(id);
             let n = |k: &str| c.and_then(|c| c.get(k)).and_then(Value::as_u64);
@@ -421,8 +427,9 @@ fn store_name(root: &str) -> String {
 }
 
 /// Where a store's index stands, and its sets.
-async fn api_index(State(s): S, AxPath(store): AxPath<String>) -> Response {
-    if let Err(r) = check(&store) {
+async fn api_index(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
         return r;
     }
     ensure(&s, &store);
@@ -456,8 +463,9 @@ struct ImagesQuery {
 
 /// The images of a store, or of one set in it, in time order. Columns, not
 /// rows: 200,000 images is a few megabytes this way.
-async fn api_images(State(s): S, AxPath(store): AxPath<String>, Query(q): Query<ImagesQuery>) -> Response {
-    if let Err(r) = check(&store) {
+async fn api_images(State(s): S, AxPath((org, store)): AxPath<(String, String)>, Query(q): Query<ImagesQuery>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
         return r;
     }
     let ix = {
@@ -490,8 +498,9 @@ async fn api_images(State(s): S, AxPath(store): AxPath<String>, Query(q): Query<
 
 /// Which sets of the store hold this image: the right panel's "Sets", and
 /// how a set is opened on the image already under the cursor.
-async fn api_sets_of(State(s): S, AxPath((store, id)): AxPath<(String, String)>) -> Response {
-    if let Err(r) = check(&store).and_then(|_| check(&id)) {
+async fn api_sets_of(State(s): S, AxPath((org, store, id)): AxPath<(String, String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store).and_then(|_| check(&id)) {
         return r;
     }
     let ix = {
@@ -514,8 +523,9 @@ struct MarkBody {
 
 /// A key press. Answered as soon as it is on disk in the queue; pand gets
 /// it a moment later.
-async fn api_marks(State(s): S, AxPath(store): AxPath<String>, Json(b): Json<MarkBody>) -> Response {
-    if let Err(r) = check(&store) {
+async fn api_marks(State(s): S, AxPath((org, store)): AxPath<(String, String)>, Json(b): Json<MarkBody>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
         return r;
     }
     if b.rating.is_some_and(|r| r > 5) {
@@ -553,8 +563,9 @@ async fn api_marks(State(s): S, AxPath(store): AxPath<String>, Json(b): Json<Mar
     Json(json!({ "ok": true, "queue": s.queue.status() })).into_response()
 }
 
-async fn api_rebuild(State(s): S, AxPath(store): AxPath<String>) -> Response {
-    if let Err(r) = check(&store) {
+async fn api_rebuild(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
         return r;
     }
     let busy = s.slots.lock().unwrap().get(&store).is_some_and(|x| x.building);
@@ -609,8 +620,9 @@ async fn api_media(State(s): S, AxPath(id): AxPath<String>, headers: HeaderMap) 
     }
 }
 
-async fn api_videos(State(s): S, AxPath(store): AxPath<String>) -> Response {
-    if let Err(r) = check(&store) {
+async fn api_videos(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
         return r;
     }
     match videos::list(&s.pand, &store).await {
@@ -636,11 +648,10 @@ async fn api_videos(State(s): S, AxPath(store): AxPath<String>) -> Response {
 }
 
 /// What SAM 3 found in one image, for the loupe's overlay.
-async fn api_regions(State(s): S, AxPath((store, id)): AxPath<(String, String)>) -> Response {
-    for x in [&store, &id] {
-        if let Err(r) = check(x) {
-            return r;
-        }
+async fn api_regions(State(s): S, AxPath((org, store, id)): AxPath<(String, String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store).and_then(|_| check(&id)) {
+        return r;
     }
     match regions::of(&s.pand, &store, &id).await {
         Ok(r) => Json(r).into_response(),
@@ -649,11 +660,10 @@ async fn api_regions(State(s): S, AxPath((store, id)): AxPath<(String, String)>)
 }
 
 /// The people the pose stage found in one image, for the loupe's overlay.
-async fn api_poses(State(s): S, AxPath((store, id)): AxPath<(String, String)>) -> Response {
-    for x in [&store, &id] {
-        if let Err(r) = check(x) {
-            return r;
-        }
+async fn api_poses(State(s): S, AxPath((org, store, id)): AxPath<(String, String, String)>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store).and_then(|_| check(&id)) {
+        return r;
     }
     match poses::of(&s.pand, &store, &id).await {
         Ok(r) => Json(r).into_response(),

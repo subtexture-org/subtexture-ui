@@ -7,7 +7,7 @@
 //! and the next start asks pand again. Ratings and flags are never decided
 //! here; they live on the image in Pan.
 
-use super::pand::{IMAGE_PREFIX, PAN, Pand, SET_PREFIX};
+use super::pand::{PAN, Pand, iri, local as local_id};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -57,7 +57,8 @@ impl Index {
         let media = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:mediaCreatedDate ?d }}");
         let sets = format!(
             "PREFIX pan: <{PAN}> SELECT ?m ?s WHERE {{ ?m pan:relatedToId ?s . \
-             FILTER(STRSTARTS(STR(?s), \"{SET_PREFIX}\")) }}"
+             FILTER(STRSTARTS(STR(?s), \"{}\")) }}",
+            iri(store, "ImageSet", "")
         );
         let marks = format!(
             "PREFIX pan: <{PAN}> SELECT ?m ?r ?p ?x WHERE {{ \
@@ -81,12 +82,12 @@ impl Index {
         sets: Vec<super::pand::Row>,
         marks: Vec<super::pand::Row>,
     ) -> Index {
-        let local = |iri: &str, prefix: &str| iri.strip_prefix(prefix).map(String::from);
+        let local = |iri: &str, class: &str| local_id(iri, class).map(String::from);
         let parse = |d: &str| chrono::DateTime::parse_from_rfc3339(d).ok().map(|t| t.timestamp());
         let mut made: HashMap<String, i64> = HashMap::with_capacity(media.len());
         for r in media {
             let (Some(m), Some(d)) = (&r[0], &r[1]) else { continue };
-            if let (Some(id), Some(t)) = (local(m, IMAGE_PREFIX), parse(d)) {
+            if let (Some(id), Some(t)) = (local(m, "Image"), parse(d)) {
                 made.insert(id, t);
             }
         }
@@ -94,7 +95,7 @@ impl Index {
         let mut undated = 0;
         for r in dates {
             let (Some(m), Some(d)) = (&r[0], &r[1]) else { continue };
-            let Some(id) = local(m, IMAGE_PREFIX) else { continue };
+            let Some(id) = local(m, "Image") else { continue };
             match made.get(&id).copied().or_else(|| parse(d)) {
                 Some(t) => rows.push((t, id)),
                 None => undated += 1,
@@ -122,7 +123,7 @@ impl Index {
         ix.reindex();
 
         for r in marks {
-            let Some(id) = r[0].as_deref().and_then(|m| local(m, IMAGE_PREFIX)) else { continue };
+            let Some(id) = r[0].as_deref().and_then(|m| local(m, "Image")) else { continue };
             let Some(&p) = ix.pos.get(&id) else { continue };
             let p = p as usize;
             if let Some(v) = r[1].as_deref().and_then(|v| v.parse::<u8>().ok()) {
@@ -141,7 +142,7 @@ impl Index {
         let mut by_set: HashMap<String, Vec<u32>> = HashMap::new();
         for r in sets {
             let (Some(m), Some(s)) = (&r[0], &r[1]) else { continue };
-            let (Some(id), Some(set)) = (local(m, IMAGE_PREFIX), local(s, SET_PREFIX)) else { continue };
+            let (Some(id), Some(set)) = (local(m, "Image"), local(s, "ImageSet")) else { continue };
             if let Some(&p) = ix.pos.get(&id) {
                 by_set.entry(set).or_default().push(p);
             }
@@ -193,7 +194,7 @@ mod tests {
         v.iter().map(|x| x.map(String::from)).collect()
     }
     fn img(id: &str) -> String {
-        format!("{IMAGE_PREFIX}{id}")
+        iri("o/s", "Image", id)
     }
 
     #[test]
@@ -205,8 +206,8 @@ mod tests {
             row(&[Some(&b), Some("2026-09-02T10:00:00-07:00")]),
             row(&[Some(&img("d")), Some("not a date")]),
         ];
-        let s1 = format!("{SET_PREFIX}one");
-        let s2 = format!("{SET_PREFIX}two");
+        let s1 = iri("o/s", "ImageSet", "one");
+        let s2 = iri("o/s", "ImageSet", "two");
         let sets = vec![
             row(&[Some(&c), Some(&s1)]),
             row(&[Some(&a), Some(&s1)]),

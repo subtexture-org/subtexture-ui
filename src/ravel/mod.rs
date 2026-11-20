@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use raveld::{MEMORY_GRAPH, RAVEL, Raveld, sparql_string, valid_id};
+use raveld::{MEMORY_GRAPH, RAVEL, Raveld, sparql_string, valid_id, valid_store};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -53,16 +53,26 @@ pub fn router(state: Arc<RavelState>) -> Router {
     Router::new()
         .route("/health", get(api_health))
         .route("/souls", get(api_souls))
-        .route("/souls/{id}/stats", get(api_stats))
-        .route("/souls/{id}/tree", get(api_tree))
-        .route("/souls/{id}/node/{node}", get(api_node))
-        .route("/souls/{id}/search", get(api_search))
-        .route("/souls/{id}/wake", get(api_wake))
+        .route("/souls/{org}/{store}/stats", get(api_stats))
+        .route("/souls/{org}/{store}/tree", get(api_tree))
+        .route("/souls/{org}/{store}/node/{node}", get(api_node))
+        .route("/souls/{org}/{store}/search", get(api_search))
+        .route("/souls/{org}/{store}/wake", get(api_wake))
         .with_state(state)
 }
 
 fn bad_gateway(msg: String) -> Response {
     err(StatusCode::BAD_GATEWAY, msg)
+}
+
+/// A soul as raveld names it: `{org}/{store}`, from a row of /ravel/stores.
+fn store_of(soul: &Value) -> String {
+    let part = |k: &str| soul.get(k).and_then(Value::as_str).unwrap_or_default();
+    format!("{}/{}", part("org"), part("store"))
+}
+
+fn check_store(id: &str) -> Result<(), Response> {
+    if valid_store(id) { Ok(()) } else { Err(err(StatusCode::BAD_REQUEST, format!("`{id}` is not a soul; a soul is org/store"))) }
 }
 
 fn check(id: &str) -> Result<(), Response> {
@@ -94,12 +104,12 @@ async fn api_health(State(s): S) -> Response {
 /// reported as `null`, not zero, when the query fails: a soul whose store
 /// cannot be read and a soul with nothing indexed yet are different answers.
 async fn api_souls(State(s): S) -> Response {
-    let list = match s.raveld.get("/souls").await {
+    let list = match s.raveld.get("/stores").await {
         Ok(v) => v,
         Err(e) => return bad_gateway(e),
     };
     let Some(souls) = list.as_array() else {
-        return bad_gateway("raveld's /souls is not a list".into());
+        return bad_gateway("raveld's /ravel/stores is not a list".into());
     };
     let q = format!(
         "PREFIX r: <{RAVEL}>
@@ -108,11 +118,11 @@ async fn api_souls(State(s): S) -> Response {
          WHERE {{ GRAPH <{MEMORY_GRAPH}> {{ ?m r:memoryLevel ?l ; r:windowStart ?ws ; r:windowEnd ?we }} }}"
     );
     let jobs = souls.iter().map(|soul| {
-        let id = soul.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+        let id = store_of(soul);
         let q = q.clone();
         let rv = s.raveld.clone();
         async move {
-            if !valid_id(&id) {
+            if !valid_store(&id) {
                 return Err("unusable id".to_string());
             }
             rv.select(&id, &q).await.map(|rows| rows.into_iter().next().unwrap_or_default())
@@ -122,13 +132,13 @@ async fn api_souls(State(s): S) -> Response {
     // alongside the counts: an index that has read most of a soul and one
     // that has read all of it draw the same tree and mean different things.
     let progress = souls.iter().map(|soul| {
-        let id = soul.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+        let id = store_of(soul);
         let rv = s.raveld.clone();
         async move {
-            if !valid_id(&id) {
+            if !valid_store(&id) {
                 return Value::Null;
             }
-            rv.get(&format!("/souls/{id}/memory-progress")).await.unwrap_or(Value::Null)
+            rv.get(&format!("/{id}/memory-progress")).await.unwrap_or(Value::Null)
         }
     });
     let (counts, progress) =
@@ -154,7 +164,7 @@ async fn api_souls(State(s): S) -> Response {
                 Err(e) => (None, None, Value::Null, Value::Null, Value::from(e.clone())),
             };
             json!({
-                "id": soul.get("id"),
+                "id": store_of(soul),
                 "name": name,
                 "path": path,
                 "last_sync": soul.get("last_sync"),
@@ -171,19 +181,21 @@ async fn api_souls(State(s): S) -> Response {
     Json(out).into_response()
 }
 
-async fn api_stats(State(s): S, AxPath(id): AxPath<String>) -> Response {
-    if let Err(r) = check(&id) {
+async fn api_stats(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let id = format!("{org}/{store}");
+    if let Err(r) = check_store(&id) {
         return r;
     }
-    match s.raveld.get(&format!("/souls/{id}/stats")).await {
+    match s.raveld.get(&format!("/{id}/stats")).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad_gateway(e),
     }
 }
 
 /// The whole memory tree of one soul, packed by column. See `tree.rs`.
-async fn api_tree(State(s): S, AxPath(id): AxPath<String>) -> Response {
-    if let Err(r) = check(&id) {
+async fn api_tree(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let id = format!("{org}/{store}");
+    if let Err(r) = check_store(&id) {
         return r;
     }
     let shape = format!(
@@ -213,8 +225,9 @@ async fn api_tree(State(s): S, AxPath(id): AxPath<String>) -> Response {
 
 /// One node: its own text and window, plus raveld's opening of it — the
 /// children of a window, or the source turns of a memory.
-async fn api_node(State(s): S, AxPath((id, node)): AxPath<(String, String)>) -> Response {
-    if let Err(r) = check(&id).and(check(&node)) {
+async fn api_node(State(s): S, AxPath((org, store, node)): AxPath<(String, String, String)>) -> Response {
+    let id = format!("{org}/{store}");
+    if let Err(r) = check_store(&id).and(check(&node)) {
         return r;
     }
     let me = format!(
@@ -224,7 +237,7 @@ async fn api_node(State(s): S, AxPath((id, node)): AxPath<(String, String)>) -> 
              OPTIONAL {{ ?m r:memoryText ?t }} OPTIONAL {{ ?m r:memoryModel ?model }} }} }} LIMIT 1",
         lit = sparql_string(&node)
     );
-    let open_path = format!("/souls/{id}/memory/{node}");
+    let open_path = format!("/{id}/memory/{node}");
     let (me, open) = tokio::join!(s.raveld.select(&id, &me), s.raveld.get(&open_path));
     let me = match me {
         Ok(rows) => rows.into_iter().next(),
@@ -251,11 +264,12 @@ async fn api_node(State(s): S, AxPath((id, node)): AxPath<(String, String)>) -> 
 /// `ravel memory` prints. Fine detail near now, coarser summaries further
 /// back. Passed through unchanged except for a size count, so the page shows
 /// the view the soul actually gets and not a reconstruction of it.
-async fn api_wake(State(s): S, AxPath(id): AxPath<String>) -> Response {
-    if let Err(r) = check(&id) {
+async fn api_wake(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let id = format!("{org}/{store}");
+    if let Err(r) = check_store(&id) {
         return r;
     }
-    match s.raveld.get(&format!("/souls/{id}/memory")).await {
+    match s.raveld.get(&format!("/{id}/memory")).await {
         Ok(mut v) => {
             let chars: usize = v
                 .get("lines")
@@ -277,8 +291,9 @@ struct SearchQuery {
 }
 
 /// Memories and summaries whose text contains the words, oldest first.
-async fn api_search(State(s): S, AxPath(id): AxPath<String>, Query(q): Query<SearchQuery>) -> Response {
-    if let Err(r) = check(&id) {
+async fn api_search(State(s): S, AxPath((org, store)): AxPath<(String, String)>, Query(q): Query<SearchQuery>) -> Response {
+    let id = format!("{org}/{store}");
+    if let Err(r) = check_store(&id) {
         return r;
     }
     let needle = q.q.trim().to_lowercase();

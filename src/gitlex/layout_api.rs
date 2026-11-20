@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 /// tell. Halving the node sizes was exactly that: a change no key could see.
 /// A cache that cannot notice its own producer changed is the same defect as
 /// a figure that was correct when computed and wrong when read.
-const LAYOUT_VERSION: u32 = 7;
+const LAYOUT_VERSION: u32 = 8;
 
 pub struct Cached {
     pub meta_json: String,
@@ -86,6 +86,7 @@ pub async fn build_from_server(
     http: &reqwest::Client,
     daemon: &str,
     genesis: &str,
+    root: &str,
     store_head: &str,
     commits_behind: Option<usize>,
 ) -> Result<Layout, String> {
@@ -143,6 +144,7 @@ pub async fn build_from_server(
     Ok(layout::build_base(
         genesis,
         store_head,
+        root,
         tree,
         &history,
         ords,

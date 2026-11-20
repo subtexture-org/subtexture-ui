@@ -8,7 +8,7 @@
 //! noun that found it), a score, a box and an outline, all in the image's
 //! own pixels.
 
-use super::pand::{PAN, Pand, Row};
+use super::pand::{PAN, Pand, Row, iri, local};
 use serde::Serialize;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -39,10 +39,8 @@ pub struct Regions {
     pub regions: Vec<Region>,
 }
 
-const REGION_PREFIX: &str = "https://repolex.ai/pan/Region/";
-
 pub async fn of(pand: &Pand, store: &str, id: &str) -> Result<Regions, String> {
-    let img = format!("<https://repolex.ai/pan/Image/{id}>");
+    let img = format!("<{}>", iri(store, "Image", id));
     let head = format!(
         "PREFIX pan: <{PAN}> SELECT ?w ?h ?model ?pd ?nouns ?minc WHERE {{ \
          OPTIONAL {{ {img} pan:width ?w }} OPTIONAL {{ {img} pan:height ?h }} \
@@ -86,7 +84,7 @@ pub fn assemble(id: &str, head: Vec<Row>, items: Vec<Row>) -> Regions {
             .map(|p| p.split(';').filter_map(|pt| <[f64; 2]>::try_from(nums(pt)).ok()).collect())
             .unwrap_or_default();
         out.regions.push(Region {
-            id: rid.strip_prefix(REGION_PREFIX).unwrap_or(rid).to_string(),
+            id: local(rid, "Region").unwrap_or(rid).to_string(),
             label: r[1].clone().unwrap_or_default(),
             score: r[2].as_deref().and_then(|x| x.parse().ok()),
             bbox,
@@ -109,8 +107,8 @@ mod tests {
     fn reads_regions_and_what_was_asked() {
         let head = vec![row(&[Some("1536"), Some("1536"), Some("sam3"), Some("2026-11-05T12:30:32-08:00"), Some("eye, hair,hand"), Some("0.4")])];
         let items = vec![
-            row(&[Some("https://repolex.ai/pan/Region/a"), Some("hair"), Some("0.5"), Some("1,2,3,4"), Some("1,2;3,4;5,6")]),
-            row(&[Some("https://repolex.ai/pan/Region/b"), Some("eye"), Some("0.9"), None, Some("bad;7,8")]),
+            row(&[Some("https://repolex.ai/o/s/pan/Region/a"), Some("hair"), Some("0.5"), Some("1,2,3,4"), Some("1,2;3,4;5,6")]),
+            row(&[Some("https://repolex.ai/o/s/pan/Region/b"), Some("eye"), Some("0.9"), None, Some("bad;7,8")]),
         ];
         let r = assemble("x", head, items);
         assert!(r.segmented);

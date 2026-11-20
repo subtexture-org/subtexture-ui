@@ -43,12 +43,14 @@
 
   /** The repo-relative path a File IRI carries.
    *
-   *  `https://repolex.ai/git-lex/File/Soul/Note/x.md` -> `Soul/Note/x.md`.
+   *  `https://repolex.ai/7r1pl3f0rc3/w3bl0rd/git-lex/File/Soul/Note/x.md` ->
+   *  `Soul/Note/x.md`, whatever store the address is in.
    *  Null for anything that is not a File IRI — a Thing has no path, because
    *  a Thing is not a file. */
-  const FILE_PREFIX = 'https://repolex.ai/git-lex/File/'
+  const FILE_MARK = '/git-lex/File/'
   function pathOf(id: string): string | null {
-    return id.startsWith(FILE_PREFIX) ? decodeURIComponent(id.slice(FILE_PREFIX.length)) : null
+    const at = id.startsWith('https://repolex.ai/') ? id.indexOf(FILE_MARK) : -1
+    return at < 0 ? null : decodeURIComponent(id.slice(at + FILE_MARK.length))
   }
 
   $effect(() => {

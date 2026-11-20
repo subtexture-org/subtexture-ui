@@ -64,13 +64,13 @@
   }
 
   // The address bar carries the soul and the selection, so a view of a
-  // memory is something you can send someone: #ravel/<soul>/<node>.
+  // memory is something you can send someone: #ravel/<org>/<soul>/<node>.
   function writeHash() {
-    writeAddress('ravel', [current?.id, selected])
+    writeAddress('ravel', [...(current?.id.split('/') ?? ['', '']), selected])
   }
   function readHash(): [string | null, string | null] {
-    const [s, n] = readAddress('ravel')
-    return [s || null, n || null]
+    const [o, s, n] = readAddress('ravel')
+    return [o && s ? `${o}/${s}` : null, n || null]
   }
 
   async function pick(s: Soul, keep: string | null = null) {

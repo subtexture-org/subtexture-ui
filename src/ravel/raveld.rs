@@ -13,7 +13,9 @@ use serde_json::Value;
 /// Where raveld listens unless told otherwise.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:7881";
 
-pub const MEMORY_GRAPH: &str = "https://repolex.ai/ravel/NamedGraph/memory-v1";
+/// Written short: raveld resolves it against the store being asked, whose
+/// addresses all begin `https://repolex.ai/{org}/{store}/` (goodlux, 2026-11-20).
+pub const MEMORY_GRAPH: &str = "ravel/NamedGraph/optmem";
 pub const RAVEL: &str = "https://repolex.ai/ontology/ravel/";
 
 #[derive(Clone)]
@@ -37,7 +39,7 @@ impl Raveld {
 
     /// GET a path and return its JSON, or a sentence saying why not.
     pub async fn get(&self, path: &str) -> Result<Value, String> {
-        let url = format!("{}{path}", self.base);
+        let url = format!("{}/ravel{path}", self.base);
         let r = self.http.get(&url).send().await.map_err(|e| self.down(e))?;
         let status = r.status();
         let body = r.text().await.map_err(|e| e.to_string())?;
@@ -50,7 +52,7 @@ impl Raveld {
     /// Run a SPARQL query against one soul and return its rows, each a map
     /// from variable name to plain string value.
     pub async fn select(&self, soul: &str, query: &str) -> Result<Vec<serde_json::Map<String, Value>>, String> {
-        let url = format!("{}/souls/{soul}/query", self.base);
+        let url = format!("{}/ravel/{soul}/query", self.base);
         let r = self
             .http
             .post(&url)
@@ -100,6 +102,11 @@ impl Raveld {
 /// and window ids (`w3-3405`). Anything else is refused rather than escaped:
 /// these values are spliced into SPARQL and URLs, and an id that needs
 /// escaping is not an id.
+/// A soul's name in raveld: `{org}/{store}`, each half an id.
+pub fn valid_store(s: &str) -> bool {
+    s.split_once('/').is_some_and(|(o, st)| valid_id(o) && valid_id(st))
+}
+
 pub fn valid_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }

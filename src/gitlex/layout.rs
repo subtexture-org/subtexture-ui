@@ -42,9 +42,12 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
-const NOW: &str = "https://repolex.ai/git-lex/NamedGraph/now";
-const ONE_GRAPH: &str = "https://repolex.ai/git-lex/LexHistoryGraph";
-const COMMITS: &str = "https://repolex.ai/git-lex/NamedGraph/commits";
+// Graph names are written short: gitlexd reads a short address as being in
+// the store that is asked, and refuses a full one from before the stores
+// got their own roots (goodlux, 2026-11-19).
+const NOW: &str = "git-lex/NamedGraph/now";
+const ONE_GRAPH: &str = "git-lex/LexHistoryGraph";
+const COMMITS: &str = "git-lex/NamedGraph/commits";
 
 pub fn q_alias() -> String {
     format!(
@@ -198,9 +201,9 @@ pub fn q_filetree(store_head: &str) -> String {
     format!(
         "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
          SELECT DISTINCT ?path WHERE {{
-             {{ GRAPH <https://repolex.ai/git-lex/NamedGraph/filetree> {{ ?e g2:path ?path }} }}
+             {{ GRAPH <git-lex/NamedGraph/filetree> {{ ?e g2:path ?path }} }}
              UNION
-             {{ GRAPH <https://repolex.ai/git-lex/NamedGraph/filetree/{store_head}> {{ ?e g2:path ?path }} }}
+             {{ GRAPH <git-lex/NamedGraph/filetree/{store_head}> {{ ?e g2:path ?path }} }}
          }}"
     )
 }
@@ -513,7 +516,15 @@ fn hash01(s: &str) -> f32 {
     (h as f64 / u32::MAX as f64) as f32
 }
 
-pub const FILE_PREFIX: &str = "https://repolex.ai/git-lex/File/";
+/// The root of a store that has not been given one of its own.
+pub const PLAIN_ROOT: &str = "https://repolex.ai/";
+
+/// Where a store's File addresses begin: its root (gitlexd's `root` for the
+/// soul, `https://repolex.ai/{squad}/{username}/` once it has one), then
+/// `git-lex/File/`, then the path.
+pub fn file_prefix(root: &str) -> String {
+    format!("{root}git-lex/File/")
+}
 
 fn is_markdown(path: &str) -> bool {
     let l = path.to_ascii_lowercase();
@@ -552,6 +563,7 @@ fn two_deep(path: &str) -> &str {
 pub fn build_base(
     genesis_sha: &str,
     head_sha: &str,
+    root: &str,
     tree: Vec<PathRow>,
     history: &HashMap<String, PathHistory>,
     ordinals: Vec<OrdinalRow>,
@@ -614,11 +626,12 @@ pub fn build_base(
     //
     // Where a file carries more than one type, the first in IRI order is
     // taken, so the choice is the same on every load.
+    let file_prefix = file_prefix(root);
     let mut type_of: HashMap<String, &str> = HashMap::new();
     for r in &type_rows {
         // File IRIs carry the path unencoded, the same form the ids below
         // are built in (checked: no `%` in any W3BL0RD file IRI).
-        let rel = r.file.strip_prefix(FILE_PREFIX).unwrap_or(&r.file);
+        let rel = r.file.strip_prefix(file_prefix.as_str()).unwrap_or(&r.file);
         let e = type_of.entry(rel.to_string()).or_insert(r.ty.as_str());
         if r.ty.as_str() < *e {
             *e = r.ty.as_str();
@@ -690,7 +703,7 @@ pub fn build_base(
     let docs: Vec<Placed> = paths
         .iter()
         .map(|p| {
-            let id = format!("{FILE_PREFIX}{p}");
+            let id = format!("{file_prefix}{p}");
             let h = history.get(*p);
             let label = best_label.get(&id).map(|(_, l)| l.clone());
             Placed {
@@ -1183,7 +1196,9 @@ mod tests {
             .collect();
         let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
         let l = build_base(
-            "g", "h", tree(&refs), &history, ords,
+            "g",
+            "h",
+            PLAIN_ROOT, tree(&refs), &history, ords,
             vec![], vec![], vec![], vec![], vec![], vec![], None, None,
         );
         let turns = l.meta.turns as f32;
@@ -1244,7 +1259,7 @@ mod tests {
         let ords = (0..paths.len())
             .map(|i| OrdinalRow { id: format!("c{i}"), ord: (i + 1).to_string() })
             .collect();
-        build_base("g", "h", tree(paths), &history, ords, vec![], vec![], vec![], vec![], vec![], vec![], None, None)
+        build_base("g", "h", PLAIN_ROOT, tree(paths), &history, ords, vec![], vec![], vec![], vec![], vec![], vec![], None, None)
     }
 
     /// The base case: markdown with no frontmatter, no kit and no links still
@@ -1261,7 +1276,7 @@ mod tests {
         assert_eq!(l.meta.undated, 0, "every file had a commit, so none belongs on the rim");
         let names: Vec<&str> = l.meta.classes.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["docs/", "notes/", "(top level)"]);
-        assert!(l.meta.docs.iter().all(|d| d.id.starts_with(FILE_PREFIX)));
+        assert!(l.meta.docs.iter().all(|d| d.id.starts_with(&file_prefix(PLAIN_ROOT))));
     }
 
     /// A folder holding a large share of the repo is split, or the picture is
@@ -1317,7 +1332,7 @@ mod tests {
             .map(|i| OrdinalRow { id: format!("c{i}"), ord: (i + 1).to_string() })
             .collect();
         let ty = |f: &str, t: &str| TypeRow {
-            file: format!("{FILE_PREFIX}{f}"),
+            file: format!("{}{f}", file_prefix(PLAIN_ROOT)),
             ty: format!("https://repolex.ai/ontology/soul/{t}"),
         };
         let types = vec![
@@ -1326,7 +1341,9 @@ mod tests {
             ty("Soul/Journal/c.md", "Journal"),
         ];
         let l = build_base(
-            "g", "h", tree(&paths), &history, ords,
+            "g",
+            "h",
+            PLAIN_ROOT, tree(&paths), &history, ords,
             vec![], vec![], vec![], types, vec![], vec![], None, None,
         );
         assert_eq!(l.meta.node_count, 7, "typing a file must never drop it");

@@ -1,6 +1,7 @@
 import { sparql } from './api'
 
-const NOW = 'https://repolex.ai/git-lex/NamedGraph/now'
+// Written short: gitlexd reads it as being in the store that is asked.
+const NOW = 'git-lex/NamedGraph/now'
 const GL_FILE_ID = 'https://repolex.ai/ontology/git-lex/fileId'
 
 export interface Triple {

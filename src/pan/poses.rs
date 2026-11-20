@@ -7,7 +7,7 @@
 //! the image's own pixels, in the model's fixed order (RTMW's 133: body,
 //! feet, face, hands).
 
-use super::pand::{PAN, Pand, Row};
+use super::pand::{PAN, Pand, Row, iri, local};
 use serde::Serialize;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -28,10 +28,8 @@ pub struct Poses {
     pub people: Vec<Person>,
 }
 
-const POSE_PREFIX: &str = "https://repolex.ai/pan/Pose/";
-
 pub async fn of(pand: &Pand, store: &str, id: &str) -> Result<Poses, String> {
-    let img = format!("<https://repolex.ai/pan/Image/{id}>");
+    let img = format!("<{}>", iri(store, "Image", id));
     let head = format!(
         "PREFIX pan: <{PAN}> SELECT ?w ?h ?model WHERE {{ \
          OPTIONAL {{ {img} pan:width ?w }} OPTIONAL {{ {img} pan:height ?h }} \
@@ -66,7 +64,7 @@ pub fn assemble(id: &str, head: Vec<Row>, items: Vec<Row>) -> Poses {
                 <[f64; 3]>::try_from(v).unwrap_or([0.0, 0.0, 0.0])
             })
             .collect();
-        out.people.push(Person { id: pid.strip_prefix(POSE_PREFIX).unwrap_or(pid).to_string(), points });
+        out.people.push(Person { id: local(pid, "Pose").unwrap_or(pid).to_string(), points });
     }
     out.people.sort_by(|a, b| a.id.cmp(&b.id));
     out
@@ -83,7 +81,7 @@ mod tests {
     #[test]
     fn reads_people_and_keeps_joint_order() {
         let head = vec![row(&[Some("1536"), Some("1024"), Some("rtmw-x-l")])];
-        let items = vec![row(&[Some("https://repolex.ai/pan/Pose/a"), Some("1,2,3;bad;4.5,5,6;")])];
+        let items = vec![row(&[Some("https://repolex.ai/o/s/pan/Pose/a"), Some("1,2,3;bad;4.5,5,6;")])];
         let r = assemble("x", head, items);
         assert!(r.posed);
         assert_eq!((r.width, r.height), (Some(1536), Some(1024)));

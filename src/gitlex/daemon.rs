@@ -17,6 +17,9 @@ pub const DEFAULT_URL: &str = "http://127.0.0.1:7880";
 #[derive(Debug, Clone, serde::Deserialize, Serialize)]
 pub struct Soul {
     pub genesis: String,
+    /// Where this store's addresses begin, as gitlexd reports it.
+    #[serde(default)]
+    pub root: Option<String>,
     pub name: Option<String>,
     pub path: String,
     #[serde(default)]
