@@ -8,12 +8,12 @@ async function json<T>(r: Response): Promise<T> {
 export const api = {
   souls: () => fetch('/api/gitlex/souls').then(json<SoulsResponse>),
 
-  /** What every sync this section asked for is doing, keyed by genesis sha. */
+  /** What every sync this section asked for is doing, keyed by repo id. */
   syncs: () => fetch('/api/gitlex/sync').then(json<Record<string, SyncState>>),
 
   /** Ask gitlexd to sync one soul. Returns as soon as it has started — lUX
    *  takes minutes — so the caller polls `syncs()`. */
-  sync: (genesis: string) => fetch(`/api/gitlex/sync/${genesis}`, { method: 'POST' }).then(json<{ ok: boolean }>),
+  sync: (repoId: string) => fetch(`/api/gitlex/sync/${repoId}`, { method: 'POST' }).then(json<{ ok: boolean }>),
 
   /** The text of one document, from gitlexd once it serves it (asked
    *  2026-11-06); until then the reply says so and the panel shows that.
@@ -23,8 +23,8 @@ export const api = {
    *  thrown, because "recorded in the graph but no longer on disk" is a true
    *  fact about history, not a bug, and the panel should say so rather than
    *  showing an error box. */
-  file: async (genesis: string, path: string): Promise<FileText> => {
-    const r = await fetch(`/api/gitlex/file/${genesis}?path=${encodeURIComponent(path)}`)
+  file: async (repoId: string, path: string): Promise<FileText> => {
+    const r = await fetch(`/api/gitlex/file/${repoId}?path=${encodeURIComponent(path)}`)
     if (!r.ok) return { path, error: (await r.text()) || `${r.status}`, text: null, bytes: 0 }
     const d = (await r.json()) as { path: string; bytes: number; text: string }
     return { ...d, error: null }
@@ -43,10 +43,10 @@ export const api = {
  *  variable is ABSENT from its binding rather than null, which is why callers
  *  must treat optional columns as possibly-undefined. */
 export async function sparql<T = Record<string, string>>(
-  genesis: string,
+  repoId: string,
   query: string,
 ): Promise<T[]> {
-  const r = await fetch(`/api/gitlex/souls/${genesis}/sparql`, {
+  const r = await fetch(`/api/gitlex/souls/${repoId}/sparql`, {
     method: 'POST',
     headers: {
       'content-type': 'application/sparql-query',

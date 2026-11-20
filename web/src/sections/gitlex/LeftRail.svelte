@@ -164,12 +164,13 @@
           </button>
         </li>
       {#if !folded.has(g.key)}
-      {#each g.rows as r (r.genesis)}
+      {#each g.rows as r (r.id)}
         <li>
           <button
             class="repo"
-            class:active={current?.genesis === r.genesis}
-            disabled={busy === r.genesis}
+            class:active={current?.id === r.id}
+            disabled={busy === r.id || !!r.unreachable}
+            title={r.unreachable ?? undefined}
             onclick={() => onpick(r)}
           >
             <span class="status {dot(r)}"></span>
@@ -184,7 +185,7 @@
             </span>
           </button>
           {#if needsSync(r)}
-            {@const sy = syncs[r.genesis]}
+            {@const sy = syncs[r.id]}
             <button
               class="sync"
               class:running={sy?.state === 'running'}

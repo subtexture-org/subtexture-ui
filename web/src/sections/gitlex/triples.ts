@@ -25,7 +25,7 @@ export interface Triple {
  * Returned unfiltered and unsorted-by-opinion: this panel exists so the raw
  * rows can be checked, so it must not quietly decide which rows matter.
  */
-export async function triplesFor(genesis: string, id: string): Promise<{
+export async function triplesFor(repoId: string, id: string): Promise<{
   subjects: string[]
   asSubject: Triple[]
   asObject: Triple[]
@@ -45,7 +45,7 @@ export async function triplesFor(genesis: string, id: string): Promise<{
   // The twin, in whichever direction it exists: this id may be the File (the
   // usual case, since the layout folds onto files) or the Thing.
   const twins = await sparql<{ other: string }>(
-    genesis,
+    repoId,
     `SELECT DISTINCT ?other WHERE {
        GRAPH <${NOW}> {
          { ?other <${GL_FILE_ID}> ${esc(id)} }
@@ -59,13 +59,13 @@ export async function triplesFor(genesis: string, id: string): Promise<{
 
   const [out, inc] = await Promise.all([
     sparql<{ s: string; p: string; o: string; kind: string }>(
-      genesis,
+      repoId,
       `SELECT ?s ?p ?o (DATATYPE(?o) AS ?dt) WHERE {
          GRAPH <${NOW}> { VALUES ?s { ${values} } ?s ?p ?o }
        } ORDER BY ?p`,
     ),
     sparql<{ s: string; p: string; o: string }>(
-      genesis,
+      repoId,
       `SELECT ?s ?p ?o WHERE {
          GRAPH <${NOW}> { VALUES ?o { ${values} } ?s ?p ?o }
        } ORDER BY ?p`,
@@ -86,7 +86,7 @@ export async function triplesFor(genesis: string, id: string): Promise<{
     const vals = [...mentioned].map(esc).join(' ')
     try {
       const pairs = await sparql<{ thing: string; file: string }>(
-        genesis,
+        repoId,
         `SELECT ?thing ?file WHERE {
            GRAPH <${NOW}> { VALUES ?thing { ${vals} } ?thing <${GL_FILE_ID}> ?file }
          }`,

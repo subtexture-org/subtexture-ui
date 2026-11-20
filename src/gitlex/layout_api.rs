@@ -12,9 +12,10 @@
 //! metadata says when it was built and whether it came from cache, so the
 //! page can say so too.
 //!
-//! The cache is keyed on **genesis sha**, not on a hash of the path. A path
-//! is where a repo is sitting today; the genesis sha is which repo it is. Key
-//! on the path and every `mv` silently orphans the cache.
+//! The cache is keyed on the repo's squad and username, not on a hash of the
+//! path. A path is where a repo is sitting today; the name is which repo it
+//! is. Key on the path and every `mv` silently orphans the cache. (It was
+//! keyed on the genesis sha until gitlexd stopped sending one, 2026-11-20.)
 
 use super::layout::{self, Layout};
 use super::sparql::SparqlClient;
@@ -30,37 +31,38 @@ use std::path::{Path, PathBuf};
 /// tell. Halving the node sizes was exactly that: a change no key could see.
 /// A cache that cannot notice its own producer changed is the same defect as
 /// a figure that was correct when computed and wrong when read.
-const LAYOUT_VERSION: u32 = 8;
+const LAYOUT_VERSION: u32 = 9;
 
 pub struct Cached {
     pub meta_json: String,
     pub data: Vec<u8>,
 }
 
-fn dir_for(cache_root: &Path, genesis: &str) -> PathBuf {
-    cache_root.join(genesis)
+/// One folder per repo, named by its key with the slash made a dot.
+fn dir_for(cache_root: &Path, key: &str) -> PathBuf {
+    cache_root.join(key.replace('/', "."))
 }
 
-fn paths(cache_root: &Path, genesis: &str, head: &str) -> (PathBuf, PathBuf) {
-    let d = dir_for(cache_root, genesis);
+fn paths(cache_root: &Path, key: &str, head: &str) -> (PathBuf, PathBuf) {
+    let d = dir_for(cache_root, key);
     (
         d.join(format!("layout-v{LAYOUT_VERSION}-{head}.json")),
         d.join(format!("layout-v{LAYOUT_VERSION}-{head}.bin")),
     )
 }
 
-pub fn load(cache_root: &Path, genesis: &str, head: &str) -> Option<Cached> {
-    let (m, b) = paths(cache_root, genesis, head);
+pub fn load(cache_root: &Path, key: &str, head: &str) -> Option<Cached> {
+    let (m, b) = paths(cache_root, key, head);
     let meta_json = std::fs::read_to_string(&m).ok()?;
     let data = std::fs::read(&b).ok()?;
     Some(Cached { meta_json, data })
 }
 
-pub fn store(cache_root: &Path, genesis: &str, head: &str, l: &Layout) -> Result<String, String> {
-    let d = dir_for(cache_root, genesis);
+pub fn store(cache_root: &Path, key: &str, head: &str, l: &Layout) -> Result<String, String> {
+    let d = dir_for(cache_root, key);
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let meta_json = serde_json::to_string(&l.meta).map_err(|e| e.to_string())?;
-    let (m, b) = paths(cache_root, genesis, head);
+    let (m, b) = paths(cache_root, key, head);
     std::fs::write(&m, &meta_json).map_err(|e| e.to_string())?;
     std::fs::write(&b, &l.data).map_err(|e| e.to_string())?;
 
@@ -85,7 +87,7 @@ pub fn store(cache_root: &Path, genesis: &str, head: &str, l: &Layout) -> Result
 pub async fn build_from_server(
     http: &reqwest::Client,
     soul_base: &str,
-    genesis: &str,
+    key: &str,
     root: &str,
     store_head: &str,
     commits_behind: Option<usize>,
@@ -142,7 +144,7 @@ pub async fn build_from_server(
     }
 
     Ok(layout::build_base(
-        genesis,
+        key,
         store_head,
         root,
         tree,

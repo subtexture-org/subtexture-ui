@@ -283,7 +283,7 @@ pub struct Dropped {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LayoutMeta {
-    pub genesis_sha: String,
+    pub store_key: String,
     /// The repo's HEAD, read from git at request time.
     pub head_sha: String,
     /// The newest commit the store was synced from. When this differs from
@@ -561,7 +561,7 @@ fn two_deep(path: &str) -> &str {
 /// The base view: every markdown file, by folder, dated by git.
 #[allow(clippy::too_many_arguments)]
 pub fn build_base(
-    genesis_sha: &str,
+    store_key: &str,
     head_sha: &str,
     root: &str,
     tree: Vec<PathRow>,
@@ -753,7 +753,7 @@ pub fn build_base(
         .collect();
 
     place_and_pack(
-        Shared { genesis_sha, head_sha, store_head, commits_behind },
+        Shared { store_key, head_sha, store_head, commits_behind },
         docs,
         classes,
         &fold,
@@ -781,7 +781,7 @@ struct Placed {
 }
 
 struct Shared<'a> {
-    genesis_sha: &'a str,
+    store_key: &'a str,
     head_sha: &'a str,
     store_head: Option<String>,
     commits_behind: Option<usize>,
@@ -1096,7 +1096,7 @@ fn place_and_pack(
 
     Layout {
         meta: LayoutMeta {
-            genesis_sha: shared.genesis_sha.to_string(),
+            store_key: shared.store_key.to_string(),
             head_sha: shared.head_sha.to_string(),
             store_head: shared.store_head,
             commits_behind: shared.commits_behind,

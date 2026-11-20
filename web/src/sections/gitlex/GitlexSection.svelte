@@ -54,7 +54,7 @@
   }
 
   $effect(() => {
-    const g = current?.genesis ?? null
+    const g = current?.id ?? null
     const d = meta && selected !== null ? meta.docs[selected] : null
     const rel = d ? pathOf(d.id) : null
     if (!g || !rel) {
@@ -103,8 +103,8 @@
       if (finished.length) {
         await loadRepos()
         const open = current
-        if (open && finished.some(([g]) => g === open.genesis)) {
-          const fresh = data?.souls.find((x) => x.genesis === open.genesis)
+        if (open && finished.some(([g]) => g === open.id)) {
+          const fresh = data?.souls.find((x) => x.id === open.id)
           await openRepo(fresh ?? open)
         }
       }
@@ -117,13 +117,13 @@
 
   async function startSync(repo: SoulRow) {
     try {
-      await api.sync(repo.genesis)
-      syncs = { ...syncs, [repo.genesis]: { state: 'running', started_ms: Date.now() } }
+      await api.sync(repo.id)
+      syncs = { ...syncs, [repo.id]: { state: 'running', started_ms: Date.now() } }
       if (!syncTimer) syncTimer = setInterval(pollSyncs, 2000)
     } catch (e) {
       syncs = {
         ...syncs,
-        [repo.genesis]: { state: 'failed', ms: 0, message: e instanceof Error ? e.message : String(e) },
+        [repo.id]: { state: 'failed', ms: 0, message: e instanceof Error ? e.message : String(e) },
       }
     }
   }
@@ -141,13 +141,13 @@
   })
 
   async function openRepo(repo: SoulRow) {
-    busy = repo.genesis
+    busy = repo.id
     layoutErr = null
     // Keep the open document across a reload of the same repo, e.g. after a
     // sync finishes.
-    const keepDoc = current?.genesis === repo.genesis && meta && selected !== null ? meta.docs[selected].id : null
+    const keepDoc = current?.id === repo.id && meta && selected !== null ? meta.docs[selected].id : null
     try {
-      const sameRepo = current?.genesis === repo.genesis
+      const sameRepo = current?.id === repo.id
       current = repo
       writeUrl(repo, null)
 
@@ -162,7 +162,7 @@
       // (goodlux, 2026-09-24). There used to be a base view and a typed view,
       // and a small corpus with a kit installed but nothing typed opened in
       // the empty one.
-      const l = await loadLayout(repo.genesis)
+      const l = await loadLayout(repo.id)
       meta = l.meta
       buffer = l.buffer
       adj = new Adjacency(l.meta.node_count, new Uint32Array(
@@ -177,7 +177,7 @@
       // #gitlex/<soul>/<doc>/<links>: links (linksTo,relatedToId) restricts
       // the drawn link kinds, so a filtered reading of a soul is a thing you
       // can send someone rather than a set of clicks you have to describe.
-      const [, hashDoc, wantLinks] = readAddress('gitlex')
+      const [, , hashDoc, wantLinks] = readAddress('gitlex')
       if (wantLinks) {
         const names = new Set(wantLinks.split(',').map((x) => x.trim()).filter(Boolean))
         const picked = l.meta.predicates
@@ -209,8 +209,8 @@
   // Open whatever the URL names, so a link to a soul is a real address.
   $effect(() => {
     if (!data || current) return
-    const [want] = readAddress('gitlex')
-    const repo = want ? data.souls.find((r) => r.genesis.startsWith(want)) : null
+    const [org, store] = readAddress('gitlex')
+    const repo = org && store ? data.souls.find((r) => r.id === `${org}/${store}`) : null
     if (repo) openRepo(repo)
   })
 
@@ -269,7 +269,7 @@
   )
 
   /** A document is addressable, not just reachable by clicking. The soul is
-   *  named by its genesis sha and the document by its URI, so a link to
+   *  named by its squad and username and the document by its URI, so a link to
    *  "this exact row in this exact soul" survives being pasted to someone
    *  else. */
   function writeUrl(repo: SoulRow | null, doc: number | null) {
@@ -278,7 +278,7 @@
       meta && visiblePredicates.size < meta.predicates.length
         ? meta.predicates.filter((_, i) => visiblePredicates.has(i)).map((p) => p.name).join(',')
         : ''
-    writeAddress('gitlex', [repo.genesis, doc !== null && meta ? meta.docs[doc].id : '', links])
+    writeAddress('gitlex', [...repo.id.split('/'), doc !== null && meta ? meta.docs[doc].id : '', links])
   }
 
   function select(i: number | null) {
@@ -383,13 +383,13 @@
     {centreOn}
     onselect={select}
     onready={onReady}
-    syncState={current ? (syncs[current.genesis] ?? null) : null}
+    syncState={current ? (syncs[current.id] ?? null) : null}
     onsync={() => current && startSync(current)}
     problem={layoutErr}
   />
 
   <Inspector
-    genesis={current?.genesis ?? null}
+    repoId={current?.id ?? null}
     {meta}
     {adj}
     {selected}

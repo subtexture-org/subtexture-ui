@@ -66,10 +66,22 @@ fn bad_gateway(msg: String) -> Response {
 }
 
 /// A soul as raveld names it: `{org}/{store}`, from a row of /ravel/stores.
+/// A soul with no squad and username yet has neither; it is still listed,
+/// as `_/{folder name}`, and `named` says raveld cannot be asked about it.
 fn store_of(soul: &Value) -> String {
     let part = |k: &str| soul.get(k).and_then(Value::as_str).unwrap_or_default();
-    format!("{}/{}", part("org"), part("store"))
+    if named(soul) {
+        format!("{}/{}", part("org"), part("store"))
+    } else {
+        format!("_/{}", part("path").trim_end_matches('/').rsplit('/').next().unwrap_or_default())
+    }
 }
+
+fn named(soul: &Value) -> bool {
+    ["org", "store"].iter().all(|k| soul.get(*k).and_then(Value::as_str).is_some_and(|v| !v.is_empty()))
+}
+
+const UNNAMED: &str = "raveld cannot be asked about this soul: it has no squad and username yet";
 
 fn check_store(id: &str) -> Result<(), Response> {
     if valid_store(id) { Ok(()) } else { Err(err(StatusCode::BAD_REQUEST, format!("`{id}` is not a soul; a soul is org/store"))) }
@@ -119,9 +131,13 @@ async fn api_souls(State(s): S) -> Response {
     );
     let jobs = souls.iter().map(|soul| {
         let id = store_of(soul);
+        let named = named(soul);
         let q = q.clone();
         let rv = s.raveld.clone();
         async move {
+            if !named {
+                return Err(UNNAMED.to_string());
+            }
             if !valid_store(&id) {
                 return Err("unusable id".to_string());
             }
@@ -133,9 +149,10 @@ async fn api_souls(State(s): S) -> Response {
     // that has read all of it draw the same tree and mean different things.
     let progress = souls.iter().map(|soul| {
         let id = store_of(soul);
+        let named = named(soul);
         let rv = s.raveld.clone();
         async move {
-            if !valid_store(&id) {
+            if !named || !valid_store(&id) {
                 return Value::Null;
             }
             rv.get(&format!("/{id}/memory-progress")).await.unwrap_or(Value::Null)

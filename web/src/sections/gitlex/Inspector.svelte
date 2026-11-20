@@ -5,7 +5,7 @@
   import DocPanel from './DocPanel.svelte'
 
   interface Props {
-    genesis: string | null
+    repoId: string | null
     meta: LayoutMeta | null
     adj: Adjacency | null
     selected: number | null
@@ -13,7 +13,7 @@
     docFile: FileText | null
     docLoading: boolean
   }
-  let { genesis, meta, adj, selected, onselect, docFile, docLoading }: Props = $props()
+  let { repoId, meta, adj, selected, onselect, docFile, docLoading }: Props = $props()
 
   // Two tabs in one fixed place: the document you are reading, and what the
   // graph knows about it. Which one is showing survives clicking from node to
@@ -56,7 +56,7 @@
   )
 
   $effect(() => {
-    const g = genesis
+    const g = repoId
     const d = doc
     if (!g || !d) {
       rows = null

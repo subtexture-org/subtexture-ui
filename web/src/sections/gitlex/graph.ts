@@ -19,7 +19,7 @@ export interface Dropped {
 }
 
 export interface LayoutMeta {
-  genesis_sha: string
+  store_key: string
   head_sha: string
   store_head: string | null
   commits_behind: number | null
@@ -55,12 +55,12 @@ export interface Loaded {
 
 /** The one view the page draws: every markdown file, coloured by kit type
  *  where it has one and by folder where it does not. */
-export async function loadLayout(genesis: string): Promise<Loaded> {
-  const mr = await fetch(`/api/gitlex/layout/${genesis}`)
+export async function loadLayout(repoId: string): Promise<Loaded> {
+  const mr = await fetch(`/api/gitlex/layout/${repoId}`)
   if (!mr.ok) throw new Error(await mr.text())
   const source = mr.headers.get('x-layout-source') ?? ''
   const meta: LayoutMeta = await mr.json()
-  const dr = await fetch(`/api/gitlex/layout/${genesis}/data`)
+  const dr = await fetch(`/api/gitlex/layout/${repoId}/data`)
   if (!dr.ok) throw new Error(await dr.text())
   return { meta, buffer: await dr.arrayBuffer(), source }
 }

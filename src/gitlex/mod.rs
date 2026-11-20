@@ -24,7 +24,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use daemon::{Daemon, Soul, valid_genesis};
+use daemon::{Daemon, Soul, valid_part};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sparql::SparqlClient;
@@ -37,12 +37,12 @@ pub use daemon::DEFAULT_URL;
 
 pub struct GitlexState {
     lexd: Daemon,
-    /// Where computed spirals are kept, by genesis sha and the commit they
+    /// Where computed spirals are kept, by repo key and the commit they
     /// were built from.
     cache_dir: PathBuf,
-    /// Packed spiral payloads, by genesis sha, for the companion data route.
+    /// Packed spiral payloads, by repo key, for the companion data route.
     layouts: RwLock<HashMap<String, Arc<Vec<u8>>>>,
-    /// What each sync this section asked for is doing, by genesis sha.
+    /// What each sync this section asked for is doing, by repo key.
     syncs: RwLock<HashMap<String, SyncState>>,
 }
 
@@ -76,20 +76,22 @@ impl GitlexState {
 pub fn router(state: Arc<GitlexState>) -> Router {
     Router::new()
         .route("/souls", get(api_souls))
-        .route("/layout/{genesis}", get(api_layout_meta))
-        .route("/layout/{genesis}/data", get(api_layout_data))
+        .route("/layout/{org}/{store}", get(api_layout_meta))
+        .route("/layout/{org}/{store}/data", get(api_layout_data))
         .route("/sync", get(api_sync_status))
-        .route("/sync/{genesis}", post(api_sync_start))
-        .route("/file/{genesis}", get(api_file))
-        .route("/souls/{genesis}/sparql", get(proxy_sparql).post(proxy_sparql))
+        .route("/sync/{org}/{store}", post(api_sync_start))
+        .route("/file/{org}/{store}", get(api_file))
+        .route("/souls/{org}/{store}/sparql", get(proxy_sparql).post(proxy_sparql))
         .with_state(state)
 }
 
-fn check(genesis: &str) -> Result<(), Response> {
-    if valid_genesis(genesis) {
-        Ok(())
+/// A repo's key out of our own path, `{org}/{store}`: squad and username,
+/// or `_` and the folder's name for a repo that has neither.
+fn key_of(org: &str, store: &str) -> Result<String, Response> {
+    if valid_part(org) && valid_part(store) {
+        Ok(format!("{org}/{store}"))
     } else {
-        Err(err(StatusCode::BAD_REQUEST, format!("`{genesis}` is not a genesis sha")))
+        Err(err(StatusCode::BAD_REQUEST, format!("`{org}/{store}` does not name a repo")))
     }
 }
 
@@ -166,12 +168,18 @@ async fn api_souls(State(s): S) -> Response {
     let rows = futures_util::future::join_all(souls.into_iter().map(|soul| {
         let lexd = s.lexd.clone();
         async move {
-            let c = SparqlClient::for_soul(lexd.http().clone(), lexd.soul_base(&soul.genesis));
+            // A repo gitlexd cannot be asked about is still listed, with
+            // what the list itself says of it and the reason in `error`.
+            let base = lexd.soul_base(&soul.key);
+            let c = SparqlClient::for_soul(lexd.http().clone(), base.clone().unwrap_or_default());
             let q = "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/> \
                      SELECT (COUNT(DISTINCT ?c) AS ?n) (MAX(?t) AS ?last) WHERE { \
                      GRAPH <git-lex/NamedGraph/commits> { \
                      ?c g2:ordinalDerived ?o ; g2:committer ?s . ?s g2:xsdDateTimeDerived ?t } }";
-            let (info, count) = tokio::join!(lexd.soul_get(&soul.genesis, "/info"), c.query::<CountRow>(q));
+            let (info, count) = match base {
+                Ok(_) => tokio::join!(lexd.soul_get(&soul.key, "/info"), c.query::<CountRow>(q)),
+                Err(ref e) => (Err(e.clone()), Err(e.clone())),
+            };
             let info = info.unwrap_or(Value::Null);
             let count = count.ok().and_then(|v| v.into_iter().next()).unwrap_or_default();
             let kit = info.get("kit").and_then(Value::as_str).map(String::from);
@@ -180,7 +188,8 @@ async fn api_souls(State(s): S) -> Response {
                 .clone()
                 .unwrap_or_else(|| soul.path.rsplit('/').next().unwrap_or(&soul.path).to_string());
             json!({
-                "genesis": soul.genesis,
+                "id": soul.key,
+                "unreachable": base.err(),
                 "name": name,
                 "path": soul.path,
                 "kit": kit,
@@ -209,54 +218,58 @@ async fn api_souls(State(s): S) -> Response {
 // ------------------------------------------------------------------- layout
 
 /// The soul as gitlexd holds it now, or a reason it cannot be drawn.
-async fn soul_for(s: &GitlexState, genesis: &str) -> Result<Soul, Response> {
+async fn soul_for(s: &GitlexState, key: &str) -> Result<Soul, Response> {
     let souls = s.lexd.souls().await.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
     souls
         .into_iter()
-        .find(|x| x.genesis.starts_with(genesis))
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, format!("gitlexd holds no soul with genesis {genesis}")))
+        .find(|x| x.key == key)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, format!("gitlexd holds no repo called {key}")))
 }
 
 /// Build (or reuse) the spiral and return its metadata. The binary payload
 /// comes from the companion `/data` route. Cached against the commit the
 /// store was built to, so a soul that has not synced since is not laid out
 /// twice.
-async fn api_layout_meta(State(s): S, AxPath(genesis): AxPath<String>) -> Response {
-    if let Err(r) = check(&genesis) {
-        return r;
-    }
-    let soul = match soul_for(&s, &genesis).await {
+async fn api_layout_meta(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let key = match key_of(&org, &store) {
+        Ok(k) => k,
+        Err(r) => return r,
+    };
+    let soul = match soul_for(&s, &key).await {
         Ok(x) => x,
         Err(r) => return r,
     };
     let Some(built_to) = soul.synced_to.clone() else {
         return err(StatusCode::CONFLICT, "this soul has no graph yet — ask gitlexd to sync it");
     };
-    let genesis = soul.genesis.clone();
-    if let Some(c) = layout_api::load(&s.cache_dir, &genesis, &built_to) {
-        s.layouts.write().await.insert(genesis, Arc::new(c.data));
+    let base = match s.lexd.soul_base(&key) {
+        Ok(b) => b,
+        Err(e) => return err(StatusCode::CONFLICT, e),
+    };
+    if let Some(c) = layout_api::load(&s.cache_dir, &key, &built_to) {
+        s.layouts.write().await.insert(key, Arc::new(c.data));
         return ([(header::CONTENT_TYPE, "application/json"), (header::HeaderName::from_static("x-layout-source"), "cache")], c.meta_json)
             .into_response();
     }
     let commits_behind = soul.commits_behind.map(|n| n as usize);
-    let built = match layout_api::build_from_server(s.lexd.http(), &s.lexd.soul_base(&genesis), &genesis, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
+    let built = match layout_api::build_from_server(s.lexd.http(), &base, &key, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
         Ok(l) => l,
         Err(e) => return err(StatusCode::BAD_GATEWAY, e),
     };
-    let meta_json = match layout_api::store(&s.cache_dir, &genesis, &built_to, &built) {
+    let meta_json = match layout_api::store(&s.cache_dir, &key, &built_to, &built) {
         Ok(j) => j,
         // A cache we could not write is a slow path, not a failure.
         Err(_) => serde_json::to_string(&built.meta).unwrap_or_default(),
     };
-    s.layouts.write().await.insert(genesis, Arc::new(built.data));
+    s.layouts.write().await.insert(key, Arc::new(built.data));
     ([(header::CONTENT_TYPE, "application/json"), (header::HeaderName::from_static("x-layout-source"), "computed")], meta_json)
         .into_response()
 }
 
 /// The packed typed arrays: positions, colours, sizes, edge indices. They go
 /// straight into GPU buffers, so they travel as bytes and never as JSON.
-async fn api_layout_data(State(s): S, AxPath(genesis): AxPath<String>) -> Response {
-    let found = s.layouts.read().await.iter().find(|(g, _)| g.starts_with(&genesis)).map(|(_, d)| Arc::clone(d));
+async fn api_layout_data(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let found = s.layouts.read().await.get(&format!("{org}/{store}")).map(Arc::clone);
     match found {
         Some(d) => ([(header::CONTENT_TYPE, "application/octet-stream")], (*d).clone()).into_response(),
         None => err(StatusCode::NOT_FOUND, "no layout has been built for this soul yet — request its metadata first"),
@@ -273,8 +286,8 @@ struct FileQuery {
 
 /// A document's text. git-lex-ui read it off disk; this section may not, and
 /// gitlexd does not serve file text yet (asked of w4r3z 2026-11-06 as G2).
-async fn api_file(AxPath(genesis): AxPath<String>, axum::extract::Query(_q): axum::extract::Query<FileQuery>) -> Response {
-    if let Err(r) = check(&genesis) {
+async fn api_file(AxPath((org, store)): AxPath<(String, String)>, axum::extract::Query(_q): axum::extract::Query<FileQuery>) -> Response {
+    if let Err(r) = key_of(&org, &store) {
         return r;
     }
     err(
@@ -301,15 +314,16 @@ async fn api_sync_status(State(s): S) -> Response {
     Json(s.syncs.read().await.clone()).into_response()
 }
 
-async fn api_sync_start(State(s): S, AxPath(genesis): AxPath<String>) -> Response {
-    if let Err(r) = check(&genesis) {
-        return r;
-    }
-    let soul = match soul_for(&s, &genesis).await {
+async fn api_sync_start(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -> Response {
+    let key = match key_of(&org, &store) {
+        Ok(k) => k,
+        Err(r) => return r,
+    };
+    let soul = match soul_for(&s, &key).await {
         Ok(x) => x,
         Err(r) => return r,
     };
-    let g = soul.genesis.clone();
+    let g = soul.key.clone();
     if matches!(s.syncs.read().await.get(&g), Some(SyncState::Running { .. })) {
         return err(StatusCode::CONFLICT, "already syncing");
     }
@@ -344,10 +358,11 @@ async fn api_sync_start(State(s): S, AxPath(genesis): AxPath<String>) -> Respons
 
 /// Pass a SPARQL query through to one soul on gitlexd. Read queries only:
 /// gitlexd's SPARQL endpoint takes no updates.
-async fn proxy_sparql(State(s): S, AxPath(genesis): AxPath<String>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
-    if let Err(r) = check(&genesis) {
-        return r;
-    }
+async fn proxy_sparql(State(s): S, AxPath((org, store)): AxPath<(String, String)>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    let key = match key_of(&org, &store) {
+        Ok(k) => k,
+        Err(r) => return r,
+    };
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -358,10 +373,14 @@ async fn proxy_sparql(State(s): S, AxPath(genesis): AxPath<String>, headers: Hea
     if !s.lexd.has_looked() {
         let _ = s.lexd.souls().await;
     }
+    let base = match s.lexd.soul_base(&key) {
+        Ok(b) => b,
+        Err(e) => return err(StatusCode::CONFLICT, e),
+    };
     let r = s
         .lexd
         .http()
-        .post(format!("{}/sparql", s.lexd.soul_base(&genesis)))
+        .post(format!("{base}/sparql"))
         .header("content-type", ct)
         .header("accept", "application/sparql-results+json")
         .body(body)

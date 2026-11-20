@@ -30,7 +30,11 @@ export type RepoFamily =
  *  `/info`, and a count over its commits graph. Everything is as of the
  *  commit the store is built to. */
 export interface SoulRow {
-  genesis: string
+  /** What the repo is called everywhere here: `{squad}/{username}`, or
+   *  `_/{folder name}` for one that has neither yet. */
+  id: string
+  /** Why gitlexd cannot be asked about this repo, when it cannot. */
+  unreachable: string | null
   name: string
   path: string
   kit: string | null
