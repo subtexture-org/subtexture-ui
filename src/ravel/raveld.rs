@@ -28,6 +28,9 @@ impl Raveld {
     pub fn new(base: &str) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(2))
+            // raveld (0.11.4) stops a query at 30 s. Give up shortly after,
+            // so a stuck daemon cannot hold a page's request open forever.
+            .timeout(std::time::Duration::from_secs(40))
             .build()
             .expect("http client");
         Raveld { http, base: base.trim_end_matches('/').to_string() }
