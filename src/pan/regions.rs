@@ -44,7 +44,7 @@ pub async fn of(pand: &Pand, store: &str, id: &str) -> Result<Regions, String> {
     let head = format!(
         "PREFIX pan: <{PAN}> SELECT ?w ?h ?model ?pd ?nouns ?minc WHERE {{ \
          OPTIONAL {{ {img} pan:width ?w }} OPTIONAL {{ {img} pan:height ?h }} \
-         OPTIONAL {{ {img} pan:regionData ?e . OPTIONAL {{ ?e pan:model ?model }} OPTIONAL {{ ?e pan:producedDate ?pd }} \
+         OPTIONAL {{ {img} pan:regionData ?e . OPTIONAL {{ ?e pan:enrichmentModel ?model }} OPTIONAL {{ ?e pan:producedDate ?pd }} \
          OPTIONAL {{ ?e pan:requestNouns ?nouns }} OPTIONAL {{ ?e pan:requestMinConfidence ?minc }} }} }}"
     );
     let items = format!(
