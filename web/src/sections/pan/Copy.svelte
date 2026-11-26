@@ -8,13 +8,25 @@
   // that: <pan/Image/x>, <pan/ImageSet/x>, <pan/Video/x>, <pan/VideoSet/x>.
   // The bare name is short to read; the address says what kind of thing it
   // is, which is what an agent reading a chat needs (goodlux, 2026-11-17).
+  //
+  // An image set in a known store also gets a third button, which opens
+  // punctum-ui on that set in solo mode, judging one picture at a time
+  // (goodlux, 2026-11-25). punctum-ui is its own app on its own port.
   interface Props {
     text: string
     /** The Pan class of the thing named, to offer its address as well. */
     type?: 'Image' | 'ImageSet' | 'Video' | 'VideoSet'
+    /** The store (org/store) the thing lives in; with an image set, offers punctum. */
+    store?: string | null
   }
-  let { text, type }: Props = $props()
+  let { text, type, store = null }: Props = $props()
   const iri = $derived(type ? `<pan/${type}/${text}>` : null)
+  const PUNCTUM_UI = 'http://127.0.0.1:8883/'
+  const punctum = $derived(
+    type === 'ImageSet' && store
+      ? `${PUNCTUM_UI}?${new URLSearchParams({ store, set: text, format: 'solo', go: '1' })}`
+      : null,
+  )
   let done = $state<string | null>(null)
   async function copy(e: MouseEvent, text: string) {
     e.stopPropagation()
@@ -36,7 +48,7 @@
 
 <span class="pair"
   ><button class="copy" class:done={done === text} onclick={(e) => copy(e, text)} title="copy {text}" tabindex="-1">{done === text ? 'copied' : 'copy'}</button
-  >{#if iri}<button class="copy iri" class:done={done === iri} onclick={(e) => copy(e, iri)} title="copy {iri}" tabindex="-1">{done === iri ? 'copied' : 'iri'}</button>{/if}</span
+  >{#if iri}<button class="copy iri" class:done={done === iri} onclick={(e) => copy(e, iri)} title="copy {iri}" tabindex="-1">{done === iri ? 'copied' : 'iri'}</button>{/if}{#if punctum}<a class="copy punctum" href={punctum} target="punctum-ui" rel="noopener" onclick={(e) => e.stopPropagation()} title="judge {text} in punctum, one picture at a time" tabindex="-1">punctum</a>{/if}</span
 >
 
 <style>
@@ -50,7 +62,8 @@
     flex-shrink: 0;
   }
   .pair { display: inline-flex; flex-shrink: 0; }
-  .iri { border-left: 0; }
+  .iri, .punctum { border-left: 0; }
+  .punctum { text-decoration: none; display: inline-flex; align-items: center; }
   .copy:hover:not(:disabled) { color: var(--ink); background: var(--paper-tint); border-color: var(--ink-faint); }
   .copy.done { color: var(--live); border-color: var(--live); }
 </style>

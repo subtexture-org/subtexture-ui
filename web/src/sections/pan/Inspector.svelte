@@ -195,7 +195,7 @@
               <button class:on={set === s.id} onclick={() => onset(s.id)} title="{s.id} · {count(s.count)}">
                 <span class="name">{s.id}</span>
               </button>
-              <Copy text={s.id} type="ImageSet" />
+              <Copy text={s.id} type="ImageSet" {store} />
             </li>
           {/each}
         </ul>

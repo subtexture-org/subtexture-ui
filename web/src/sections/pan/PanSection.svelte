@@ -748,7 +748,7 @@
         {#if vset}<Copy text={vset} type="VideoSet" />{/if}
       {:else}
         <span class="setname">{set ?? 'All photos'}</span>
-        {#if set}<Copy text={set} type="ImageSet" />{/if}
+        {#if set}<Copy text={set} type="ImageSet" store={current.id} />{/if}
       {/if}
     {/if}
     {#if kind === 'videos'}
