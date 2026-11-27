@@ -12,6 +12,10 @@
   // An image set in a known store also gets a third button, which opens
   // punctum-ui on that set in solo mode, judging one picture at a time
   // (goodlux, 2026-11-25). punctum-ui is its own app on its own port.
+  //
+  // Solo is little use on one set, where most pictures are good and the
+  // answer is nearly always yes; duel makes the judge choose. So there are
+  // two: `solo` and `duel` (goodlux, 2026-11-27).
   interface Props {
     text: string
     /** The Pan class of the thing named, to offer its address as well. */
@@ -22,11 +26,9 @@
   let { text, type, store = null }: Props = $props()
   const iri = $derived(type ? `<pan/${type}/${text}>` : null)
   const PUNCTUM_UI = 'http://127.0.0.1:8883/'
-  const punctum = $derived(
-    type === 'ImageSet' && store
-      ? `${PUNCTUM_UI}?${new URLSearchParams({ store, set: text, format: 'solo', go: '1' })}`
-      : null,
-  )
+  const punctum = (format: 'solo' | 'duel') =>
+    `${PUNCTUM_UI}?${new URLSearchParams({ store: store ?? '', set: text, format, go: '1' })}`
+  const judgeable = $derived(type === 'ImageSet' && !!store)
   let done = $state<string | null>(null)
   async function copy(e: MouseEvent, text: string) {
     e.stopPropagation()
@@ -48,7 +50,8 @@
 
 <span class="pair"
   ><button class="copy" class:done={done === text} onclick={(e) => copy(e, text)} title="copy {text}" tabindex="-1">{done === text ? 'copied' : 'copy'}</button
-  >{#if iri}<button class="copy iri" class:done={done === iri} onclick={(e) => copy(e, iri)} title="copy {iri}" tabindex="-1">{done === iri ? 'copied' : 'iri'}</button>{/if}{#if punctum}<a class="copy punctum" href={punctum} target="punctum-ui" rel="noopener" onclick={(e) => e.stopPropagation()} title="judge {text} in punctum, one picture at a time" tabindex="-1">punctum</a>{/if}</span
+  >{#if iri}<button class="copy iri" class:done={done === iri} onclick={(e) => copy(e, iri)} title="copy {iri}" tabindex="-1">{done === iri ? 'copied' : 'iri'}</button>{/if}{#if judgeable}<a class="copy punctum" href={punctum('solo')} target="punctum-ui" rel="noopener" onclick={(e) => e.stopPropagation()} title="judge {text} in punctum, one picture at a time: yes or no" tabindex="-1">solo</a
+    ><a class="copy punctum" href={punctum('duel')} target="punctum-ui" rel="noopener" onclick={(e) => e.stopPropagation()} title="judge {text} in punctum, two pictures at a time: which one" tabindex="-1">duel</a>{/if}</span
 >
 
 <style>
