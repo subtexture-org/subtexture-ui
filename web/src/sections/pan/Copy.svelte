@@ -1,22 +1,16 @@
 <script lang="ts">
   // A small button that puts a name on the clipboard. Names that are also
   // buttons (a set in a list) cannot be selected with the mouse, and a set's
-  // name is exactly what gets pasted into a conversation (goodlux,
-  // 2026-11-13).
+  // name is exactly what gets pasted into a conversation.
   //
   // Beside it, where the thing has a Pan address, a second button copies
   // that: <pan/Image/x>, <pan/ImageSet/x>, <pan/Video/x>, <pan/VideoSet/x>.
   // The bare name is short to read; the address says what kind of thing it
-  // is, which is what an agent reading a chat needs (goodlux, 2026-11-17).
+  // is, which is what an agent reading a chat needs.
   //
   // An image set in a known store also gets a third button, which opens
-  // punctum-ui on that set (goodlux, 2026-11-25). punctum-ui is its own app on its own port.
-  //
-  // Solo is little use on one set, where most pictures are good and the
-  // answer is nearly always yes; duel makes the judge choose (goodlux,
-  // 2026-11-27). punctum-ui has since dropped solo altogether, and two
-  // pictures suit scoring a set, so the one button is `duel` (goodlux,
-  // 2026-11-28).
+  // punctum-ui on that set, two pictures at a time (`duel`), which suits
+  // scoring a set. punctum-ui is its own app on its own port.
   interface Props {
     text: string
     /** The Pan class of the thing named, to offer its address as well. */
