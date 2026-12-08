@@ -73,8 +73,14 @@ fn store_of(soul: &Value) -> String {
     if named(soul) {
         format!("{}/{}", part("org"), part("store"))
     } else {
-        format!("_/{}", part("path").trim_end_matches('/').rsplit('/').next().unwrap_or_default())
+        format!("_/{}", folder_of(soul).trim_end_matches('/').rsplit('/').next().unwrap_or_default())
     }
+}
+
+/// Where the soul's repository is on disk. raveld calls it `folder`; an
+/// older raveld called it `path`, and is still read.
+fn folder_of(soul: &Value) -> &str {
+    ["folder", "path"].iter().find_map(|k| soul.get(*k).and_then(Value::as_str)).unwrap_or_default()
 }
 
 fn named(soul: &Value) -> bool {
@@ -165,7 +171,7 @@ async fn api_souls(State(s): S) -> Response {
         .zip(counts)
         .zip(progress)
         .map(|((soul, c), progress)| {
-            let path = soul.get("path").and_then(Value::as_str).unwrap_or_default();
+            let path = folder_of(soul);
             let name = path.rsplit('/').next().unwrap_or(path);
             let num = |row: &serde_json::Map<String, Value>, k: &str| {
                 row.get(k).and_then(Value::as_str).and_then(|v| v.parse::<u64>().ok()).or(Some(0))
