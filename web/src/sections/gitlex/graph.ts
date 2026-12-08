@@ -204,7 +204,7 @@ export function neighbourhoodPositions(
  * stage can never disagree — they are the same array.
  *
  * `members` restricts to a neighbourhood; `visiblePredicates` restricts by
- * kind of link. The second matters more than it sounds: on lUX one predicate
+ * kind of link. The second matters more than it sounds: on a large soul one predicate
  * accounts for 14,529 of 18,131 links, so without it the picture is a single
  * predicate's hairball with everything else buried underneath.
  */

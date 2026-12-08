@@ -7,7 +7,7 @@
   // long as the row below and never overlap one another. Nothing is laid out
   // by a simulation, so the same soul draws the same picture every time.
   //
-  // Plain canvas 2D. lUX is about 35,000 nodes, which is fine for a canvas
+  // Plain canvas 2D. A large soul is about 35,000 nodes, which is fine for a canvas
   // that skips what is off screen, and not worth a WebGL renderer.
   import { onMount } from 'svelte'
   import type { Tree, NodeView, Line } from './api'

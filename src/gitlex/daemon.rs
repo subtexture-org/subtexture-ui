@@ -181,7 +181,7 @@ impl Daemon {
         Ok(souls)
     }
 
-    /// Ask gitlexd to sync one soul and wait for the result. lUX takes
+    /// Ask gitlexd to sync one soul and wait for the result. A large soul takes
     /// minutes, hence the long timeout.
     pub async fn sync(&self, key: &str) -> Result<Soul, String> {
         let r = self
@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_souls_reply_parses_with_only_the_fields_we_require() {
-        let v: Soul = serde_json::from_str(r#"{"genesis":"abc","name":"W3BL0RD","path":"/x","future_field":7}"#)
+        let v: Soul = serde_json::from_str(r#"{"genesis":"abc","name":"ALPHA","path":"/x","future_field":7}"#)
             .expect("unknown fields must not fail the parse");
         assert_eq!(v.genesis.as_deref(), Some("abc"));
         assert!(v.synced_to.is_none());

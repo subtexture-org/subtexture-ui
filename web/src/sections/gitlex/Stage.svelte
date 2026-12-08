@@ -124,7 +124,7 @@
 
   // The sweep runs over the LINKS' own range, not the documents'.
   //
-  // On W3BL0RD the first document is born at commit 60 and the first link is
+  // On one soul the first document is born at commit 60 and the first link is
   // asserted at 130, so sweeping the document range spent the first 40% of
   // the animation showing nothing happen. Measured before changing it: 194
   // links across 28 distinct commits, 130 to 184.
@@ -140,7 +140,7 @@
     return Number.isFinite(lo) && hi > lo ? { lo, hi } : null
   })
   // One less than the first link's commit, so the replay opens on an empty
-  // graph. Starting exactly at `lo` put 49 of W3BL0RD's 194 links on screen
+  // graph. Starting exactly at `lo` put 49 of one soul's 194 links on screen
   // in the first frame — that commit really did assert 49 at once, and the
   // burst reads as history rather than as a slow start only if you see the
   // moment before it.

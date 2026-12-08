@@ -51,7 +51,7 @@ pub struct SetInfo {
 impl Index {
     /// Ask pand for the three things the listing needs, all at once.
     pub async fn build(pand: &Pand, store: &str) -> Result<Index, String> {
-        // Two plain queries joined here, not one OPTIONAL in SPARQL: on lUX
+        // Two plain queries joined here, not one OPTIONAL in SPARQL: on a large soul
         // the OPTIONAL took 15 s, each of these about 2 s.
         let dates = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:createdDate ?d }}");
         let media = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:mediaCreatedDate ?d }}");

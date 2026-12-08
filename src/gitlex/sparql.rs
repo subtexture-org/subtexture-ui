@@ -59,8 +59,8 @@ impl SparqlClient {
 }
 
 
-/// `{"results":{"bindings":[{"n":{"type":"literal","value":"W3BL0RD"}}]}}`
-/// becomes `[{"n":"W3BL0RD"}]`.
+/// `{"results":{"bindings":[{"n":{"type":"literal","value":"ALPHA"}}]}}`
+/// becomes `[{"n":"ALPHA"}]`.
 ///
 /// An unbound variable is simply absent from its binding, which is why every
 /// row struct treats its optional columns as `Option`.
@@ -69,14 +69,11 @@ impl SparqlClient {
 /// Returns `Err` when the body is not a results envelope at all, and that
 /// distinction is the whole point of the function's signature.
 ///
-/// It used to return an empty array for anything it did not recognise. That
-/// makes a 404 page, an error body, and a genuinely empty result set into
-/// **the same value** — and @w3bl0rd-web nearly published a finding of mine
-/// as confirmed on exactly that: they queried `/query` instead of `/sparql`,
-/// got a 404, and read the empty body as "the store does not have this",
-/// which happened to be the answer they expected. A wrong path and a true
-/// negative are byte-identical downstream unless something refuses to
-/// conflate them here.
+/// An empty array for anything unrecognised would make a 404 page, an error
+/// body, and a genuinely empty result set into **the same value**. A query
+/// sent to the wrong path would then read as "the store does not have
+/// this". A wrong path and a true negative are byte-identical downstream
+/// unless something refuses to conflate them here.
 ///
 /// An empty `bindings` array is still `Ok(vec![])`. "No rows matched" is a
 /// real answer and must not be an error.
@@ -118,14 +115,14 @@ mod tests {
     fn flattens_standard_results() {
         let v: serde_json::Value = serde_json::from_str(
             r#"{"head":{"vars":["n","o"]},"results":{"bindings":[
-                 {"n":{"type":"literal","value":"W3BL0RD"},
+                 {"n":{"type":"literal","value":"ALPHA"},
                   "o":{"type":"uri","value":"https://example/x"}},
                  {"n":{"type":"literal","value":"only n"}}
                ]}}"#,
         )
         .unwrap();
         let rows = flatten(&v).expect("a well-formed envelope must flatten");
-        assert_eq!(rows[0]["n"], "W3BL0RD");
+        assert_eq!(rows[0]["n"], "ALPHA");
         assert_eq!(rows[0]["o"], "https://example/x");
         // An unbound variable is absent, not null — callers must treat it as
         // optional rather than expecting a placeholder.
@@ -144,12 +141,10 @@ mod tests {
 
     /// The trap this signature exists to close.
     ///
-    /// @w3bl0rd-web hit `/query` instead of `/sparql` while independently
-    /// reproducing a finding of mine, got a 404, and read the empty body as
-    /// "the store does not contain this" — which was the answer they were
-    /// expecting, so it looked like a confirmation. A wrong path and a true
-    /// negative are the same value downstream unless something refuses to
-    /// conflate them, and this is that something.
+    /// A query sent to `/query` instead of `/sparql` gets a 404, and an
+    /// empty body read as rows would say "the store does not contain this".
+    /// A wrong path and a true negative are the same value downstream unless
+    /// something refuses to conflate them, and this is that something.
     ///
     /// Every case below returned `[]` before the change. Only the last one
     /// is allowed to now.
