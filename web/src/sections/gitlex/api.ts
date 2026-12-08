@@ -16,7 +16,7 @@ export const api = {
   sync: (repoId: string) => fetch(`/api/gitlex/sync/${repoId}`, { method: 'POST' }).then(json<{ ok: boolean }>),
 
   /** The text of one document, from gitlexd once it serves it (asked
-   *  2026-11-06); until then the reply says so and the panel shows that.
+   *  of w4r3z); until then the reply says so and the panel shows that.
    *
    *  Deliberately NOT a SPARQL query. The store holds a document's facts, not
    *  its prose — no query returns the words. Failure is returned rather than

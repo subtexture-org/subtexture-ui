@@ -3,6 +3,7 @@ name = "subtexture-ui"
 version = "0.1.0"
 edition = "2024"
 description = "One window onto subtexture: Pan, ravel and git-lex, each section talking only to its own daemon"
+license = "Apache-2.0"
 build = "build.rs"
 
 [dependencies]

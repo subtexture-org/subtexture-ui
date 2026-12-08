@@ -2,7 +2,7 @@
 // import only from their own folder, from src/shared, and from packages this
 // app declares in package.json. So no
 // section can reach another's code, and none grows a dependency on another
-// daemon by accident (goodlux, 2026-11-06). Run before every build.
+// daemon by accident (per goodlux). Run before every build.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, relative, dirname } from 'node:path'
 

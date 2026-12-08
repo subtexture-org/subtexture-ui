@@ -4,7 +4,7 @@
 //! `/soul/<genesis>/sparql` on the one daemon — a soul is named by its first
 //! commit, never by a port. That was a deliberate property back when the
 //! front door supervised a server per repo and had to translate names into
-//! ports; git-lex took the translation away on 2026-09-22 by making the
+//! ports; git-lex took the translation away by making the
 //! daemon accept the name, so what used to be care is now just the shape.
 //!
 //! Two differences from the `git lex serve sparql` endpoint this replaced,

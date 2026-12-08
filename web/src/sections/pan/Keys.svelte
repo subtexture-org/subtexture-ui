@@ -1,6 +1,6 @@
 <script lang="ts">
   // What each key does, at the foot of the left panel: someone new to the
-  // section should not have to find it (goodlux, 2026-11-13). It folds away
+  // section should not have to find it (per goodlux). It folds away
   // like any section, and remembers.
   import Section from './Section.svelte'
   interface Props {

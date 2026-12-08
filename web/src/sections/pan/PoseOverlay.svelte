@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The skeletons the pose stage read, drawn over the loupe (goodlux,
-  // 2026-11-17). Like SAM 3's outlines, the drawing has the image's own
+  // The skeletons the pose stage read, drawn over the loupe (per goodlux). Like SAM 3's
+  // outlines, the drawing has the image's own
   // pixel size as its coordinate space and fits the frame the way the image
   // does, so every joint lands on the body it was read from, and inside
   // SAM 3's outline of that person when both are on.

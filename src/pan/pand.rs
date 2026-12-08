@@ -17,7 +17,7 @@ pub const DEFAULT_URL: &str = "http://127.0.0.1:7401";
 pub const PAN: &str = "https://repolex.ai/ontology/pan/";
 /// Where every stored address begins. A store's own things go on with
 /// `{org}/{store}/pan/{Class}/{id}`, and a store is named `{org}/{store}`
-/// everywhere, in pand's URLs and in ours (goodlux, 2026-11-20).
+/// everywhere, in pand's URLs and in ours (per goodlux).
 pub const ROOT: &str = "https://repolex.ai/";
 
 /// The stored address of one thing in one store.

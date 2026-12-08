@@ -3,7 +3,7 @@
 //! One view for every repo: every markdown file, dated by git, coloured by
 //! its kit type where it has one and by its folder where it does not. There
 //! used to be a second, typed-only view built from the store's `now` view;
-//! it was removed on 2026-10-04 (goodlux), since the one view draws
+//! it was removed (per goodlux), since the one view draws
 //! everything it drew.
 //!
 //! A document's position is **when it first appeared**, drawn as a spiral:
@@ -44,7 +44,7 @@ use std::collections::{HashMap, HashSet};
 const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
 // Graph names are written short: gitlexd reads a short address as being in
 // the store that is asked, and refuses a full one from before the stores
-// got their own roots (goodlux, 2026-11-19).
+// got their own roots (per goodlux).
 const NOW: &str = "git-lex/NamedGraph/now";
 const ONE_GRAPH: &str = "git-lex/LexHistoryGraph";
 const COMMITS: &str = "git-lex/NamedGraph/commits";
@@ -59,8 +59,8 @@ pub fn q_alias() -> String {
 /// The kit type of every file that has one, read through its Thing.
 ///
 /// A type lives on the Thing and the Thing names its file with `gl:fileId`,
-/// which is complete on every soul measured (zero Things without a file,
-/// 2026-09-23). So one join colours a file by what a kit says it is, and a
+/// which is complete on every soul measured (zero Things without a
+/// file). So one join colours a file by what a kit says it is, and a
 /// file no kit has typed simply does not come back — it keeps its folder.
 pub fn q_types() -> String {
     format!(
@@ -194,7 +194,7 @@ pub fn q_labels() -> String {
 /// file tree is complete.
 ///
 /// git-lex keeps it in one `filetree` graph, addressed by path (git-lex
-/// 183c0ce, 2026-10-04). A store not synced since then still has the older
+/// 183c0ce). A store not synced since then still has the older
 /// per-commit `filetree/<sha>` graph, so both are read; a store only ever
 /// holds one of them.
 pub fn q_filetree(store_head: &str) -> String {
@@ -468,12 +468,12 @@ fn turns_for(n: usize) -> u32 {
 
 /// Scale dots up on a sparse spiral, and never down on a crowded one.
 ///
-/// Dot size was tuned by @goodlux on 2026-09-04 against a soul of a couple of
+/// Dot size was tuned by goodlux against a soul of a couple of
 /// hundred documents, where the complaint was that dots read as blobs. The
 /// number that came out of that is right for that density and only that
 /// density: the spiral fills the view whatever it holds, so a repo with a
 /// fifth of the documents gets a fifth of the neighbours, and the same dots
-/// read as dust. Measured on a 21-document corpus, 2026-09-23 — the size of
+/// read as dust. Measured on a 21-document corpus — the size of
 /// corpus someone brings to git-lex on their first day.
 ///
 /// `REFERENCE` is documents-per-turn at the density that tuning was done at,
@@ -617,7 +617,7 @@ pub fn build_base(
 
     // --- what colours each file ---------------------------------------------
     //
-    // One view for every repo (goodlux, 2026-09-24). A file a kit has typed
+    // One view for every repo (per goodlux). A file a kit has typed
     // is coloured by its type; a file nothing has typed is coloured by its
     // folder. A plain repo therefore draws exactly as the old base view did,
     // and a soul draws its Notes and Journals as types with only the untyped
@@ -889,7 +889,7 @@ fn place_and_pack(
         // Size is how many times the document changed, compressed so a
         // 300-event document does not swallow its neighbours, then opened up
         // by however much empty track this repo has. See `density_scale`:
-        // the 2026-09-04 tuning was done on a dense soul and quietly assumed
+        // the first tuning was done on a dense soul and quietly assumed
         // every repo would be dense. See also LAYOUT_VERSION in
         // layout_api.rs — the cache is keyed by HEAD, which cannot see a
         // change to this line.

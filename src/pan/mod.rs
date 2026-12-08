@@ -57,7 +57,7 @@ struct Slot {
     /// after that may already be in pand and gone from the queue by the
     /// time the answer arrives, so it is in neither and would be lost from
     /// the index until the next read. These are laid over every answer
-    /// (found 2026-11-15: ten marks made 4 s into a rebuild came back as
+    /// (found: ten marks made 4 s into a rebuild came back as
     /// one).
     during: HashMap<String, Mark>,
 }
@@ -409,7 +409,7 @@ async fn api_stores(State(s): S) -> Response {
     Json(out).into_response()
 }
 
-/// `/…/7R1PL3F0RC3/lUX/.pan` is lUX's store; a bare `.pan` in a home folder
+/// `/…/<squad>/<name>/.pan` is the store of `<name>`; a bare `.pan` in a home folder
 /// is the machine's default store.
 fn store_name(root: &str) -> String {
     let trimmed = root.trim_end_matches('/');
@@ -678,7 +678,7 @@ async fn api_facts(State(s): S, AxPath(id): AxPath<String>) -> Response {
     match s.pand.get(&format!("/media/{id}/facts")).await {
         Ok(v) => Json(v).into_response(),
         // An id pand does not know is a 404 here too, not a broken pand: the
-        // find box tells the two apart (2026-11-17).
+        // find box tells the two apart.
         Err(e) if e.contains(": 404 ") => err(StatusCode::NOT_FOUND, e),
         Err(e) => err(StatusCode::BAD_GATEWAY, e),
     }
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn names_stores_by_folder() {
-        assert_eq!(store_name("/Volumes/f00/repos/7R1PL3F0RC3/lUX/.pan"), "lUX");
+        assert_eq!(store_name("/srv/repos/squad/alpha/.pan"), "alpha");
         assert_eq!(store_name("/somewhere/else/pan-store"), "pan-store");
         if let Ok(home) = std::env::var("HOME") {
             assert_eq!(store_name(&format!("{home}/.pan")), "~/.pan");

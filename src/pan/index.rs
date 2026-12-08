@@ -27,7 +27,7 @@ pub struct Index {
     /// capture or render time) where the file carried one, else
     /// `pan:createdDate` (when the Pan record was made, which every image has
     /// from ingest). The media date is preferred, never required: an image
-    /// without one must still be listed (goodlux, 2026-11-12).
+    /// without one must still be listed (per goodlux).
     pub t: Vec<i64>,
     pub rating: Vec<u8>,
     pub flag: Vec<i8>,

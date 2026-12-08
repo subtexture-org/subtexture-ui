@@ -69,7 +69,7 @@
 
 <style>
   /* Lives in a tab of the right rail. It used to float over the stage and
-     covered the graph it was opened from (goodlux, 2026-09-24: the document
+     covered the graph it was opened from (per goodlux: the document
      and the graph should both stay in view), so the rail now holds it and
      the stage keeps its whole surface. */
   .panel {

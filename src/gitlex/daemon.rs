@@ -4,7 +4,7 @@
 //! git-lex-ui also started gitlexd when nothing answered, read the machine
 //! registry, and ran git in each repo. This section does none of that: it
 //! asks gitlexd, and when gitlexd does not answer the section is shown
-//! switched off (goodlux, 2026-11-06).
+//! switched off (per goodlux).
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -24,8 +24,8 @@ pub struct Soul {
     #[serde(default, skip_deserializing)]
     pub key: String,
     /// Only the old list (`/souls`) carries it, and only the old routes
-    /// need it; the stack's shape has no genesis anywhere (standard of
-    /// 2026-11-20, section 1).
+    /// need it; the stack's shape has no genesis anywhere (the
+    /// Subtexture standard, section 1).
     #[serde(default, skip_serializing)]
     pub genesis: Option<String>,
     /// Where this store's addresses begin, as gitlexd reports it (`root`
@@ -56,7 +56,7 @@ pub struct Soul {
     #[serde(default)]
     pub syncs: Option<u64>,
     /// The repo's own HEAD and how far the store trails it, once gitlexd
-    /// reports them (asked of w4r3z 2026-11-06 as G1).
+    /// reports them (asked of w4r3z as G1).
     #[serde(default)]
     pub head: Option<String>,
     #[serde(default)]
@@ -74,10 +74,10 @@ pub struct Daemon {
 
 /// gitlexd is moving from `/souls` and `/soul/{genesis}/...` to the shape
 /// the whole stack uses, `/git-lex/stores` and `/git-lex/{squad}/{username}/...`
-/// (goodlux, 2026-11-20), with no time when both answer. Nothing here is
+/// (per goodlux), with no time when both answer. Nothing here is
 /// told which one is running: the list of souls is asked for in the new
 /// shape first and the old one second, and every later call follows
-/// whichever answered. The new routes are w4r3z's plan of 2026-11-20, not
+/// whichever answered. The new routes are w4r3z's plan, not
 /// yet built when this was written.
 #[derive(Default)]
 struct Seen {
@@ -263,15 +263,15 @@ mod tests {
         assert!(d.soul_base("_/plain").unwrap_err().contains("no squad and username"));
     }
 
-    /// A gitlexd in the stack's shape, answering with the row w4r3z sent on
-    /// 2026-11-20 as what the new build writes. There is no second gitlexd
+    /// A gitlexd in the stack's shape, answering with the row w4r3z gave
+    /// as what the new build writes. There is no second gitlexd
     /// to try against (its port is its lock), so this stands in for it.
     #[tokio::test]
     async fn follows_the_stack_shape_when_it_answers() {
         use axum::{Json, Router, routing::{get, post}};
         let stores = json!({"stores": [
             {"squad": "7r1pl3f0rc3", "username": "w4r3z", "base": "https://repolex.ai/7r1pl3f0rc3/w4r3z/",
-             "folder": "/Volumes/f00/repos/7r1pl3f0rc3/w4r3z", "as_of": {"commit": null, "syncing": false}, "name": null,
+             "folder": "/srv/repos/7r1pl3f0rc3/w4r3z", "as_of": {"commit": null, "syncing": false}, "name": null,
              "synced_to": null, "syncing": false, "last_error": null, "open_error": null, "last_sync_ms": 1234, "syncs": 7},
             {"squad": null, "username": null, "base": "https://repolex.ai/", "folder": "/r/plain", "as_of": {"commit": null, "syncing": false},
              "name": null, "synced_to": null, "syncing": false, "last_error": null, "open_error": null, "last_sync_ms": null, "syncs": 0}]});

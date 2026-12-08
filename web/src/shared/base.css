@@ -1,7 +1,7 @@
 /* Off-white on near-black, strong type, nothing decorative that isn't
    carrying data. Dark because this is where images and video are looked
    at, and they look best on black; off-white, warm, so the type is not a
-   glare against it (goodlux, 2026-11-13). American Typewriter for display;
+   glare against it (per goodlux). American Typewriter for display;
    monospace everywhere a value lives, so numbers and hashes line up in a
    column and a wrong one looks wrong. */
 
@@ -33,8 +33,8 @@
   color-scheme: dark;
 }
 
-/* Colour as a quiet code for what kind of thing is being read (goodlux,
-   2026-11-17): text takes a little of a strong colour, just past the point
+/* Colour as a quiet code for what kind of thing is being read (per goodlux): text takes a
+   little of a strong colour, just past the point
    of noticing. Photos gold, videos blue, dates violet, a caption green,
    a render request orange. One number sets how much, for all of them. */
 :root {

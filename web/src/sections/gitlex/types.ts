@@ -5,7 +5,7 @@
 
 /** How current a soul's graph is, as gitlexd reports it. `current` and
  *  `behind` need the repo's HEAD, which gitlexd does not report yet (asked of
- *  w4r3z 2026-11-06); until then a healthy soul is `synced`, with the commit
+ *  w4r3z); until then a healthy soul is `synced`, with the commit
  *  it is built to, and nothing claims it is up to date. */
 export type GraphFreshness =
   | { state: 'current'; sha: string }
