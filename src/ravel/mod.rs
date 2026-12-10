@@ -83,6 +83,17 @@ fn folder_of(soul: &Value) -> &str {
     ["folder", "path"].iter().find_map(|k| soul.get(*k).and_then(Value::as_str)).unwrap_or_default()
 }
 
+/// The soul's name on screen: its folder's last part, or its store when
+/// raveld leaves the folder out (it does for other people's souls when its
+/// auth is enforced).
+fn shown_name(soul: &Value) -> String {
+    let folder = folder_of(soul).trim_end_matches('/');
+    match folder.rsplit('/').next() {
+        Some(n) if !n.is_empty() => n.to_string(),
+        _ => soul.get("store").and_then(Value::as_str).unwrap_or_default().to_string(),
+    }
+}
+
 fn named(soul: &Value) -> bool {
     ["org", "store"].iter().all(|k| soul.get(*k).and_then(Value::as_str).is_some_and(|v| !v.is_empty()))
 }
@@ -172,7 +183,7 @@ async fn api_souls(State(s): S) -> Response {
         .zip(progress)
         .map(|((soul, c), progress)| {
             let path = folder_of(soul);
-            let name = path.rsplit('/').next().unwrap_or(path);
+            let name = shown_name(soul);
             let num = |row: &serde_json::Map<String, Value>, k: &str| {
                 row.get(k).and_then(Value::as_str).and_then(|v| v.parse::<u64>().ok()).or(Some(0))
             };
@@ -353,5 +364,22 @@ async fn api_search(State(s): S, AxPath((org, store)): AxPath<(String, String)>,
             Json(json!({ "query": needle, "hits": hits, "truncated": truncated })).into_response()
         }
         Err(e) => bad_gateway(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_without_a_folder_is_keyed_and_shown_by_its_store() {
+        let hidden = json!({"org": "q", "store": "u", "base": "https://repolex.ai/q/u/", "graphs": []});
+        assert_eq!(store_of(&hidden), "q/u");
+        assert_eq!(shown_name(&hidden), "u");
+        let unnamed = json!({"org": null, "store": null, "folder": "/r/plain/", "names_error": "no squad"});
+        assert_eq!(store_of(&unnamed), "_/plain");
+        assert_eq!(shown_name(&unnamed), "plain");
+        let old = json!({"org": "q", "store": "u", "path": "/r/w"});
+        assert_eq!(shown_name(&old), "w");
     }
 }
