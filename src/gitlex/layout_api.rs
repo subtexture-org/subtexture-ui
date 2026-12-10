@@ -95,13 +95,20 @@ pub async fn build_from_server(
     let c = SparqlClient::for_soul(http.clone(), soul_base.to_string());
     let sh = store_head.to_string();
 
-    // The commits, and every file at the synced commit with when it was born
-    // and how often it was touched, straight from gitlexd's own git log pass.
-    let (commits, files) = tokio::join!(
+    // The commits; every file at the synced commit with when it was born and
+    // how often it was touched; and the commit each link first appeared in.
+    // All three from gitlexd, which reads the repo's history so this section
+    // never has to.
+    let (commits, files, born) = tokio::join!(
         history_get::<CommitRow>(http, soul_base, "commits", store_head),
         history_get::<FileRow>(http, soul_base, "paths", store_head),
+        history_get::<BornRow>(http, soul_base, "link-birthdays", store_head),
     );
-    let (commits, files) = (commits?, files?);
+    let (commits, files, born) = (commits?, files?, born?);
+    let link_born = born
+        .into_iter()
+        .map(|b| layout::LinkBornRow { from: b.from, predicate: b.predicate, target: b.target, born: b.born.to_string() })
+        .collect();
     if commits.is_empty() {
         return Err("the store records no commits — ask gitlexd to sync this soul".to_string());
     }
@@ -122,16 +129,14 @@ pub async fn build_from_server(
         ));
     }
 
-    let (qe, qlb, qa, qt, ql) = (
+    let (qe, qa, qt, ql) = (
         layout::q_edges(),
-        layout::q_link_born(),
         layout::q_alias(),
         layout::q_types(),
         layout::q_labels(),
     );
-    let (edges, link_born, aliases, types, labels) = tokio::join!(
+    let (edges, aliases, types, labels) = tokio::join!(
         c.query::<layout::EdgeRow>(&qe),
-        c.query::<layout::LinkBornRow>(&qlb),
         c.query::<layout::AliasRow>(&qa),
         c.query::<layout::TypeRow>(&qt),
         c.query::<layout::LabelRow>(&ql),
@@ -145,7 +150,7 @@ pub async fn build_from_server(
         &history,
         ords,
         edges.unwrap_or_default(),
-        link_born.unwrap_or_default(),
+        link_born,
         aliases.unwrap_or_default(),
         // Missing types cost colour, not the picture: every file still draws,
         // coloured by folder.
@@ -176,21 +181,46 @@ struct FileRow {
     commits: u32,
 }
 
+/// One link as `/link-birthdays` gives it, in full IRIs, with the ordinal of
+/// the commit it first appeared in.
+#[derive(serde::Deserialize)]
+struct BornRow {
+    from: String,
+    predicate: String,
+    target: String,
+    born: i64,
+}
+
+/// How long to wait for gitlexd to finish dating a soul's links the first
+/// time it is asked (202), before telling the page to come back.
+const BUILDING_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// GET one of gitlexd's history routes. The answer must describe the commit
 /// the layout is being built for (`X-Git-Lex-Head`): a store that synced in
 /// between would mix two moments in one picture and be cached under the
-/// wrong one.
+/// wrong one. A 202 means gitlexd is still building the answer: ask again
+/// each second for a while.
 async fn history_get<T: serde::de::DeserializeOwned>(
     http: &reqwest::Client,
     soul_base: &str,
     route: &str,
     store_head: &str,
 ) -> Result<Vec<T>, String> {
-    let r = http
-        .get(format!("{soul_base}/{route}"))
-        .send()
-        .await
-        .map_err(|e| format!("gitlexd /{route} failed: {e}"))?;
+    let started = std::time::Instant::now();
+    let r = loop {
+        let r = http
+            .get(format!("{soul_base}/{route}"))
+            .send()
+            .await
+            .map_err(|e| format!("gitlexd /{route} failed: {e}"))?;
+        if r.status().as_u16() != 202 {
+            break r;
+        }
+        if started.elapsed() >= BUILDING_WAIT {
+            return Err("gitlexd is still dating this soul's links for the first time — reload in a minute".to_string());
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    };
     match r.status().as_u16() {
         200 => {}
         404 => return Err(format!("this gitlexd has no /{route} route yet — it needs a git-lex with the spiral routes")),
@@ -247,5 +277,43 @@ mod history_tests {
         assert_eq!(h["Soul/Note/b.md"].first_sha, "bbb");
         // A birth on a commit the list does not hold is left undated, not guessed.
         assert!(!h.contains_key("Soul/Note/c.md"));
+    }
+
+    /// A stand-in gitlexd: /link-birthdays answers 202 twice, then the rows,
+    /// always naming head `abc`.
+    async fn building_gitlexd() -> String {
+        use axum::{Router, routing::get};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let asked = Arc::new(AtomicUsize::new(0));
+        let app = Router::new().route(
+            "/git-lex/o/s/link-birthdays",
+            get(move || {
+                let asked = asked.clone();
+                async move {
+                    let head = [("x-git-lex-head", "abc"), ("content-type", "application/json")];
+                    if asked.fetch_add(1, Ordering::SeqCst) < 2 {
+                        (axum::http::StatusCode::ACCEPTED, head, "{\"building\":true}")
+                    } else {
+                        (axum::http::StatusCode::OK, head, "[{\"from\":\"a\",\"predicate\":\"p\",\"target\":\"b\",\"born\":3}]")
+                    }
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/git-lex/o/s", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_route_still_building_is_asked_again_until_it_answers() {
+        let base = building_gitlexd().await;
+        let http = reqwest::Client::new();
+        let rows = history_get::<BornRow>(&http, &base, "link-birthdays", "abc").await.unwrap();
+        assert_eq!((rows.len(), rows[0].born), (1, 3));
+        // An answer about another commit is refused, not drawn.
+        let other = history_get::<BornRow>(&http, &base, "link-birthdays", "def").await;
+        assert!(other.err().unwrap().contains("synced while"));
     }
 }

@@ -46,8 +46,6 @@ const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
 // the store that is asked, and refuses a full one from before the stores
 // got their own roots (per goodlux).
 const NOW: &str = "git-lex/NamedGraph/now";
-const ONE_GRAPH: &str = "git-lex/LexHistoryGraph";
-const COMMITS: &str = "git-lex/NamedGraph/commits";
 
 pub fn q_alias() -> String {
     format!(
@@ -87,49 +85,6 @@ pub fn q_types() -> String {
 /// itself. Dangling targets are deliberately kept — resolution happens in
 /// `build`, where an unresolvable target is counted and disclosed rather than
 /// filtered out here where nobody would ever see it.
-/// When each link was first asserted, as a commit ordinal.
-///
-/// This is the real creation order, not a guess from the endpoints' ages.
-/// git-lex reifies every statement and records the commit that asserted it,
-/// so a link carries its own birthday: `?e rdf:reifies <<( ?s ?p ?o )>> ;
-/// gl:assertedIn ?c`. Measured on a small soul: 3,083 reified statements, of which
-/// `md:linksTo` is the single most common at 731, spread across commits
-/// 1-184. `gl:relatedToId` is reified too, 25 of them, all late (154-180) —
-/// which is itself true history, since the declared-reference vocabulary only
-/// arrived recently.
-///
-/// MIN because a statement is re-asserted every time its file is touched;
-/// the first assertion is when the link came into being.
-///
-/// Worth recording how nearly this was not built: the first version of this
-/// query named the wrong graph and returned zero rows, which reads exactly
-/// like "the store does not have this" — the answer that would have had me
-/// report it as not possible. The control (count reified statements at
-/// all) is what separated a wrong query from a real absence. See
-/// `feedback-a-label-is-a-claim-with-no-test`.
-pub fn q_link_born() -> String {
-    format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
-         PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
-         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-         SELECT ?from ?predicate ?target (MIN(?ord) AS ?born) WHERE {{
-             GRAPH <{ONE_GRAPH}> {{
-                 ?e rdf:reifies <<( ?s ?p ?o )>> ; gl:assertedIn ?c
-             }}
-             GRAPH <{COMMITS}> {{ ?c g2:ordinalDerived ?ord }}
-             FILTER(isIRI(?o))
-             FILTER(?s != ?o)
-             FILTER(?p != rdf:type)
-             FILTER(?p != gl:fileId)
-             FILTER(?p != gl:id)
-             FILTER(!STRSTARTS(STR(?o), \"https://repolex.ai/ontology/\"))
-             BIND(STR(?s) AS ?from)
-             BIND(STR(?p) AS ?predicate)
-             BIND(STR(?o) AS ?target)
-         }} GROUP BY ?from ?predicate ?target"
-    )
-}
-
 pub fn q_edges() -> String {
     format!(
         "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
