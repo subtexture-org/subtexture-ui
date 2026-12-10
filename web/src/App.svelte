@@ -8,6 +8,7 @@
   import PanSection from './sections/pan/PanSection.svelte'
   import RavelSection from './sections/ravel/RavelSection.svelte'
   import GitlexSection from './sections/gitlex/GitlexSection.svelte'
+  import SystemSection from './sections/system/SystemSection.svelte'
   import { hashSection, rememberHash, showSection, type SectionId } from './shared/hash'
   import type { Sections } from './shared/sections'
 
@@ -15,14 +16,16 @@
     { id: 'pan', title: 'Pan', daemon: 'pand' },
     { id: 'ravel', title: 'ravel', daemon: 'raveld' },
     { id: 'gitlex', title: 'git-lex', daemon: 'gitlexd' },
+    { id: 'system', title: 'system', daemon: 'subtexture-ui' },
   ]
 
   let health = $state<Sections | null>(null)
   let healthError = $state<string | null>(null)
   let active = $state<SectionId | null>(null)
-  let opened = $state<Record<SectionId, boolean>>({ pan: false, ravel: false, gitlex: false })
+  let opened = $state<Record<SectionId, boolean>>({ pan: false, ravel: false, gitlex: false, system: false })
 
-  const up = (id: SectionId) => !!health?.[id]?.up
+  // System reads every daemon itself, so it is on whenever this server is.
+  const up = (id: SectionId) => (id === 'system' ? !!health : !!health?.[id]?.up)
 
   function open(id: SectionId) {
     if (!up(id) && !opened[id]) {
@@ -78,7 +81,7 @@
         class:on={active === s.id}
         class:off={health && !up(s.id)}
         onclick={() => open(s.id)}
-        title={health && !up(s.id) ? `${s.daemon} is not answering at ${health[s.id].url}` : `${s.daemon} at ${health?.[s.id]?.url ?? '…'}`}
+        title={s.id === 'system' ? 'every daemon, from its /health' : health && !up(s.id) ? `${s.daemon} is not answering at ${health[s.id].url}` : `${s.daemon} at ${health?.[s.id]?.url ?? '…'}`}
       >{s.title}</button>
     {/each}
   </nav>
@@ -94,6 +97,10 @@
   <div class="sec" class:hidden={active !== 'gitlex'}><GitlexSection active={active === 'gitlex'} {nav} /></div>
 {/if}
 
+{#if opened.system}
+  <div class="sec" class:hidden={active !== 'system'}><SystemSection active={active === 'system'} {nav} /></div>
+{/if}
+
 {#if active && !opened[active]}
   {@const s = ORDER.find((x) => x.id === active)!}
   <div class="off-page">
@@ -101,10 +108,11 @@
     <div class="why">
       {#if !health}
         <p>{healthError ? `subtexture-ui's own server is not answering: ${healthError}` : 'asking the daemons…'}</p>
-      {:else}
+      {:else if s.id !== 'system'}
+        {@const d = health[s.id]}
         <h2>{s.title} is switched off</h2>
-        <p><code>{s.daemon}</code> is not answering at <code>{health[s.id].url}</code>.</p>
-        {#if health[s.id].error}<p class="err">{health[s.id].error}</p>{/if}
+        <p><code>{s.daemon}</code> is not answering at <code>{d.url}</code>.</p>
+        {#if d.error}<p class="err">{d.error}</p>{/if}
         <p class="dim">The section switches on by itself once {s.daemon} answers; this page asks every 10 seconds.</p>
       {/if}
     </div>

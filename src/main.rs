@@ -1,7 +1,8 @@
 //! subtexture-ui — one window onto subtexture.
 //!
 //! Three sections, one per daemon: Pan (`pand`), ravel (`raveld`) and
-//! git-lex (`gitlexd`). Each section talks only to its own daemon, only over
+//! git-lex (`gitlexd`), and a fourth, System, that reads every daemon's
+//! `/health` and nothing else. Each section talks only to its own daemon, only over
 //! HTTP, and never to another section; `build.rs` refuses a build that
 //! breaks that (per goodlux). A section whose daemon is not running
 //! is shown switched off, so someone with only Pan installed has a Pan app.
@@ -13,6 +14,7 @@ mod gitlex;
 mod pan;
 mod ravel;
 mod shared;
+mod system;
 
 use axum::{
     Json, Router,
@@ -66,6 +68,7 @@ struct Shell {
     pan: Arc<pan::PanState>,
     ravel: Arc<ravel::RavelState>,
     gitlex: Arc<gitlex::GitlexState>,
+    system: Arc<system::SystemState>,
     web_dir: PathBuf,
 }
 
@@ -86,6 +89,7 @@ async fn main() {
         pan: pan::PanState::start(&args.pand, data.join("pan"), Arc::clone(&identity)),
         ravel: ravel::RavelState::start(&args.raveld),
         gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
+        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd)),
         web_dir: web_dir.clone(),
     });
 
@@ -96,7 +100,8 @@ async fn main() {
         .with_state(Arc::clone(&shell))
         .nest("/api/pan", pan::router(Arc::clone(&shell.pan)))
         .nest("/api/ravel", ravel::router(Arc::clone(&shell.ravel)))
-        .nest("/api/gitlex", gitlex::router(Arc::clone(&shell.gitlex)));
+        .nest("/api/gitlex", gitlex::router(Arc::clone(&shell.gitlex)))
+        .nest("/api/system", system::router(Arc::clone(&shell.system)));
 
     // Fixed port, and it fails loudly if taken. A front door that quietly
     // moves is a front door nobody can find.

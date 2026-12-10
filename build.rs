@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-const SECTIONS: &[&str] = &["pan", "ravel", "gitlex"];
+const SECTIONS: &[&str] = &["pan", "ravel", "gitlex", "system"];
 
 fn main() {
     println!("cargo:rerun-if-changed=src");
