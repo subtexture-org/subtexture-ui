@@ -162,7 +162,8 @@ pub fn read_health(row: &mut Row, v: &Value) {
     row.up = v.get("ok").and_then(Value::as_bool).unwrap_or(true)
         || v.get("status").and_then(Value::as_str) == Some("ok");
     row.version = s("version");
-    row.auth_mode = s("authMode");
+    // raveld reports it inside identity, as auth_mode.
+    row.auth_mode = s("authMode").or_else(|| v.pointer("/identity/auth_mode").and_then(Value::as_str).map(str::to_string));
     row.started_at = s("startedAt").or_else(|| s("started"));
     row.uptime_secs = v.get("uptime_secs").or_else(|| v.get("uptimeSeconds")).and_then(Value::as_u64);
     if let Some(l) = v.get("last2h").filter(|l| l.is_object()) {
@@ -293,6 +294,13 @@ mod tests {
         read_health(&mut r, &json!({"ok": true, "version": "0.0.1"}));
         assert!(r.up);
         assert_eq!((r.auth_mode, r.last2h, r.uptime_secs), (None, None, None));
+    }
+
+    #[test]
+    fn an_auth_mode_kept_under_identity_is_read() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "identity": {"auth_mode": "permissive"}}));
+        assert_eq!(r.auth_mode.as_deref(), Some("permissive"));
     }
 
     #[test]
