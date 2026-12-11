@@ -46,8 +46,6 @@ const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
 // the store that is asked, and refuses a full one from before the stores
 // got their own roots (per goodlux).
 const NOW: &str = "git-lex/NamedGraph/now";
-const ONE_GRAPH: &str = "git-lex/LexHistoryGraph";
-const COMMITS: &str = "git-lex/NamedGraph/commits";
 
 pub fn q_alias() -> String {
     format!(
@@ -87,49 +85,6 @@ pub fn q_types() -> String {
 /// itself. Dangling targets are deliberately kept — resolution happens in
 /// `build`, where an unresolvable target is counted and disclosed rather than
 /// filtered out here where nobody would ever see it.
-/// When each link was first asserted, as a commit ordinal.
-///
-/// This is the real creation order, not a guess from the endpoints' ages.
-/// git-lex reifies every statement and records the commit that asserted it,
-/// so a link carries its own birthday: `?e rdf:reifies <<( ?s ?p ?o )>> ;
-/// gl:assertedIn ?c`. Measured on a small soul: 3,083 reified statements, of which
-/// `md:linksTo` is the single most common at 731, spread across commits
-/// 1-184. `gl:relatedToId` is reified too, 25 of them, all late (154-180) —
-/// which is itself true history, since the declared-reference vocabulary only
-/// arrived recently.
-///
-/// MIN because a statement is re-asserted every time its file is touched;
-/// the first assertion is when the link came into being.
-///
-/// Worth recording how nearly this was not built: the first version of this
-/// query named the wrong graph and returned zero rows, which reads exactly
-/// like "the store does not have this" — the answer that would have had me
-/// report it as not possible. The control (count reified statements at
-/// all) is what separated a wrong query from a real absence. See
-/// `feedback-a-label-is-a-claim-with-no-test`.
-pub fn q_link_born() -> String {
-    format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
-         PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
-         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-         SELECT ?from ?predicate ?target (MIN(?ord) AS ?born) WHERE {{
-             GRAPH <{ONE_GRAPH}> {{
-                 ?e rdf:reifies <<( ?s ?p ?o )>> ; gl:assertedIn ?c
-             }}
-             GRAPH <{COMMITS}> {{ ?c g2:ordinalDerived ?ord }}
-             FILTER(isIRI(?o))
-             FILTER(?s != ?o)
-             FILTER(?p != rdf:type)
-             FILTER(?p != gl:fileId)
-             FILTER(?p != gl:id)
-             FILTER(!STRSTARTS(STR(?o), \"https://repolex.ai/ontology/\"))
-             BIND(STR(?s) AS ?from)
-             BIND(STR(?p) AS ?predicate)
-             BIND(STR(?o) AS ?target)
-         }} GROUP BY ?from ?predicate ?target"
-    )
-}
-
 pub fn q_edges() -> String {
     format!(
         "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
@@ -181,51 +136,6 @@ pub fn q_labels() -> String {
                  {{ ?s <https://repolex.ai/ontology/git-lex/fm/title> ?label . BIND(3 AS ?rank) }}
                  UNION
                  {{ ?s gl:fileId ?f . ?f <https://repolex.ai/ontology/git-lex/fm/title> ?label . BIND(4 AS ?rank) }}
-             }}
-         }}"
-    )
-}
-
-/// Every file the store's tree lists at the commit it was synced from.
-///
-/// This is the one listing every synced repo has, typed or not. The `now`
-/// view is built from frontmatter and links, so a repo whose markdown carries
-/// neither can have no `now` view at all — git-lex itself is one — while its
-/// file tree is complete.
-///
-/// git-lex keeps it in one `filetree` graph, addressed by path (git-lex
-/// 183c0ce). A store not synced since then still has the older
-/// per-commit `filetree/<sha>` graph, so both are read; a store only ever
-/// holds one of them.
-pub fn q_filetree(store_head: &str) -> String {
-    format!(
-        "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
-         SELECT DISTINCT ?path WHERE {{
-             {{ GRAPH <git-lex/NamedGraph/filetree> {{ ?e g2:path ?path }} }}
-             UNION
-             {{ GRAPH <git-lex/NamedGraph/filetree/{store_head}> {{ ?e g2:path ?path }} }}
-         }}"
-    )
-}
-
-/// Commit sha to the store's ordinal, so a date git gives us lands on the
-/// same axis as the store's own link birthdays.
-pub fn q_ordinals() -> String {
-    format!(
-        "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
-         SELECT ?id ?ord WHERE {{ GRAPH <{COMMITS}> {{ ?c g2:id ?id ; g2:ordinalDerived ?ord }} }}"
-    )
-}
-
-/// Two anchors and a direction is all an axis needs. Without dates the ticks
-/// can say a turn closed but nothing about when.
-pub fn q_dates() -> String {
-    format!(
-        "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/>
-         SELECT ?ord ?when WHERE {{
-             GRAPH <{COMMITS}> {{
-                 ?c g2:ordinalDerived ?ord ; g2:author ?sig .
-                 ?sig g2:xsdDateTimeDerived ?when .
              }}
          }}"
     )
@@ -422,30 +332,6 @@ pub struct OrdinalRow {
 pub struct PathHistory {
     pub first_sha: String,
     pub commits: u32,
-}
-
-/// Read `git log --no-renames --format=%x00%H --name-only` output.
-///
-/// The log runs newest first, so the last commit seen for a path is the one
-/// it first appeared in. `--no-renames` is deliberate: a renamed file counts
-/// as appearing at its new path in the commit that moved it, which is when a
-/// document at that path began to exist. Following renames would date it to
-/// a path the picture does not show.
-// Not called while gitlexd has no history route (G3); kept as the reference
-// reading of `git log --name-only` that gitlexd's answer must match.
-#[allow(dead_code)]
-pub fn parse_git_log(out: &str) -> HashMap<String, PathHistory> {
-    let mut map: HashMap<String, PathHistory> = HashMap::new();
-    for block in out.split('\0').skip(1) {
-        let mut lines = block.lines();
-        let Some(sha) = lines.next().map(str::trim) else { continue };
-        for path in lines.map(str::trim).filter(|l| !l.is_empty()) {
-            let e = map.entry(path.to_string()).or_default();
-            e.first_sha = sha.to_string();
-            e.commits += 1;
-        }
-    }
-    map
 }
 
 #[derive(serde::Deserialize)]
@@ -1234,17 +1120,6 @@ mod tests {
             wedge_degrees < 12.0,
             "a 40-document import spans {wedge_degrees:.1} degrees of arc — angle is time, so that reads as a stretch of work that never happened"
         );
-    }
-
-    /// git lists newest first, so a path's birth is the LAST commit it
-    /// appears under, and every appearance counts as a change.
-    #[test]
-    fn a_path_is_born_in_the_oldest_commit_that_lists_it() {
-        let log = "\0ccc\n\na.md\nb.md\n\0bbb\n\na.md\n\0aaa\n\na.md\n";
-        let h = parse_git_log(log);
-        assert_eq!(h["a.md"], PathHistory { first_sha: "aaa".into(), commits: 3 });
-        assert_eq!(h["b.md"], PathHistory { first_sha: "ccc".into(), commits: 1 });
-        assert_eq!(h.len(), 2);
     }
 
     fn tree(paths: &[&str]) -> Vec<PathRow> {
