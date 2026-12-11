@@ -33,12 +33,19 @@ pub struct Soul {
     #[serde(default, alias = "base")]
     pub root: Option<String>,
     /// The squad and username the store is addressed by, once the repo has
-    /// them; a repo with neither stays on the plain root. `org` and `store`
-    /// are read as the same two, the names pand and raveld use.
-    #[serde(default, alias = "org")]
+    /// them; a repo with neither stays on the plain root.
+    #[serde(default)]
     pub squad: Option<String>,
-    #[serde(default, alias = "store")]
+    #[serde(default)]
     pub username: Option<String>,
+    /// The same two under the names pand and raveld use. gitlexd may send
+    /// either pair or both, so they are read as fields of their own (an
+    /// alias would make a row carrying both a duplicate and refuse the whole
+    /// list) and fill in squad and username where those are missing.
+    #[serde(default, skip_serializing)]
+    pub org: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub store: Option<String>,
     pub name: Option<String>,
     /// The repo's folder (`path` in the old list, `folder` in the new).
     #[serde(alias = "folder")]
@@ -225,7 +232,16 @@ fn parse_souls(v: serde_json::Value) -> Result<Vec<Soul>, String> {
         }
         _ => return Err("gitlexd's list of souls is not a list".into()),
     };
-    serde_json::from_value(list).map_err(|e| format!("bad list of souls from gitlexd: {e}"))
+    let mut souls: Vec<Soul> = serde_json::from_value(list).map_err(|e| format!("bad list of souls from gitlexd: {e}"))?;
+    for s in &mut souls {
+        if s.squad.is_none() {
+            s.squad = s.org.take();
+        }
+        if s.username.is_none() {
+            s.username = s.store.take();
+        }
+    }
+    Ok(souls)
 }
 
 /// One half of a repo's key as it may appear in a path: letters, digits,
@@ -251,6 +267,11 @@ mod tests {
         assert!(parse_souls(json!({"other": []})).is_err());
         // pand's and raveld's names for squad and username are read too.
         let s = parse_souls(json!([{"genesis": "abcd", "path": "/x", "name": null, "org": "q", "store": "u"}])).unwrap();
+        assert_eq!((s[0].squad.as_deref(), s[0].username.as_deref()), (Some("q"), Some("u")));
+        // gitlexd sends both pairs on one row; that is one soul, not a duplicate.
+        let both = json!([{"folder": "/x", "name": "X", "org": "q", "squad": "q", "store": "u", "username": "u",
+                           "base": "https://repolex.ai/q/u/", "graphs": [], "as_of": {"commit": "abc", "syncing": false}}]);
+        let s = parse_souls(both).unwrap();
         assert_eq!((s[0].squad.as_deref(), s[0].username.as_deref()), (Some("q"), Some("u")));
     }
 
