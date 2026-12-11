@@ -29,6 +29,8 @@
     last2h: Activity | null
     kinds: { kind: string; activity: Activity }[]
     upstream: { name: string; ok: boolean | null; at: string | null; detail: string | null }[]
+    ok: boolean | null
+    trouble: string[]
   }
 
   let { active, nav }: SectionProps = $props()
@@ -86,7 +88,8 @@
   const failing = (r: Row) => r.upstream.filter((u) => u.ok === false)
   // Answering, but more than one job in ten failed in the last two hours.
   const struggling = (r: Row) => !!r.last2h && r.last2h.failed * 10 > r.last2h.processed + r.last2h.failed
-  const amber = (r: Row) => r.up && (failing(r).length > 0 || struggling(r))
+  // Answering, but saying it is not ok, or an upstream failing, or struggling.
+  const amber = (r: Row) => r.up && (r.ok === false || failing(r).length > 0 || struggling(r))
   const upCount = $derived(rows ? rows.filter((r) => r.up).length : 0)
 </script>
 
@@ -116,7 +119,7 @@
           {#each rows as r (r.name)}
             <tr class:down={!r.up} onclick={() => (open[r.name] = !open[r.name])} title={r.url}>
               <td><span class="dot" class:live={r.up && !amber(r)} class:warn={amber(r)} class:dead={!r.up}></span></td>
-              <td><span class="name">{r.name}</span> <span class="what">{r.what}</span></td>
+              <td><span class="name">{r.name}</span> <span class="what">{r.what}</span>{#if r.up && r.ok === false}<span class="err"> · not ok{r.trouble.length ? `: ${r.trouble.join(', ')}` : ''}</span>{/if}</td>
               {#if !r.up}
                 <td colspan="7" class="err">{r.error ?? 'not answering'} <span class="dim">at {r.url}</span></td>
               {:else}
