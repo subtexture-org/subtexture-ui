@@ -5,7 +5,7 @@
 //! So the whole tree is a set of time spans stacked by level, which is
 //! exactly what the page draws: time across, level up.
 //!
-//! It travels by column, not as one object per node. On lUX that is 34,000
+//! It travels by column, not as one object per node. On a large soul that is 34,000
 //! memories and their summaries; as objects the field names alone would be
 //! most of the payload.
 

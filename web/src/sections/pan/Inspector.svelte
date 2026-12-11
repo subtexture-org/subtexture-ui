@@ -22,7 +22,7 @@
     set: string | null
     onset: (set: string | null) => void
     /** The clips made from this image: a clip's "made from", read the
-     *  other way round (goodlux, 2026-11-17). */
+     *  other way round (per goodlux). */
     clips?: Video[]
     onclip?: (id: string) => void
     /** Drawn after the texts: the SAM 3 section. */
@@ -90,8 +90,8 @@
   const type = $derived(pickFact(facts, 'mediaType'))
   const path = $derived(pickFact(facts, 'mediaPath', 'sourceFile'))
   const added = $derived(pickFact(facts, 'createdDate'))
-  // The texts that say what an image is, most useful first (goodlux,
-  // 2026-11-13): what Qwen sees (short, then long caption), what was asked
+  // The texts that say what an image is, most useful first (per goodlux): what Qwen sees
+  // (short, then long caption), what was asked
   // for (renderRequestInformation), and the prompt the renderer got. A
   // handwritten pan:description, where one exists, after them.
   const texts = $derived(

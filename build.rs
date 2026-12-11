@@ -1,7 +1,7 @@
 //! The hard rule, checked at build time: a section's code may reach its own
 //! folder and `crate::shared`, nothing else in the crate. So the Pan section
 //! cannot call into ravel's or git-lex's, and none of them can grow a
-//! dependency on another daemon by accident (goodlux, 2026-11-06).
+//! dependency on another daemon by accident (per goodlux).
 //!
 //! The web side has the same check: `web/scripts/check-sections.mjs`.
 

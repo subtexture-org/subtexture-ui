@@ -2,7 +2,7 @@
   // One clip, as big as the stage allows, with the browser's own controls
   // for the mouse. The keyboard stays with the section: the player is never
   // allowed to keep the focus, so the arrows always move between clips and
-  // Space plays and pauses (goodlux, 2026-11-15). Deliberately plain: no
+  // Space plays and pauses (per goodlux). Deliberately plain: no
   // playlist, no ordering. That is the video app's.
   import type { Video } from './api'
   import { thumbUrl, mediaUrl } from './api'

@@ -1,6 +1,5 @@
 //! The people the pose stage found in one image, as their keypoints, so the
-//! loupe can draw each skeleton over the person it was read from (goodlux,
-//! 2026-11-17).
+//! loupe can draw each skeleton over the person it was read from (per goodlux).
 //!
 //! pand keeps one pose enrichment per image (`pan:poseData`), holding a
 //! `pan:Pose` per person (`pan:item`): `pan:keypoints` is "x,y,score;…" in

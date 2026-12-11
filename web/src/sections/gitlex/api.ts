@@ -11,12 +11,12 @@ export const api = {
   /** What every sync this section asked for is doing, keyed by repo id. */
   syncs: () => fetch('/api/gitlex/sync').then(json<Record<string, SyncState>>),
 
-  /** Ask gitlexd to sync one soul. Returns as soon as it has started — lUX
+  /** Ask gitlexd to sync one soul. Returns as soon as it has started — a large soul
    *  takes minutes — so the caller polls `syncs()`. */
   sync: (repoId: string) => fetch(`/api/gitlex/sync/${repoId}`, { method: 'POST' }).then(json<{ ok: boolean }>),
 
   /** The text of one document, from gitlexd once it serves it (asked
-   *  2026-11-06); until then the reply says so and the panel shows that.
+   *  of w4r3z); until then the reply says so and the panel shows that.
    *
    *  Deliberately NOT a SPARQL query. The store holds a document's facts, not
    *  its prose — no query returns the words. Failure is returned rather than
@@ -38,7 +38,7 @@ export const api = {
  *  whatever else happens to be listening.
  *
  *  The endpoint speaks the W3C SPARQL protocol, so results arrive as a term
- *  object per binding: `{"n":{"type":"literal","value":"W3BL0RD"}}`. Flattened
+ *  object per binding: `{"n":{"type":"literal","value":"ALPHA"}}`. Flattened
  *  here to plain strings, since every caller wants the value. An unbound
  *  variable is ABSENT from its binding rather than null, which is why callers
  *  must treat optional columns as possibly-undefined. */

@@ -221,7 +221,7 @@ async fn api_tree(State(s): S, AxPath((org, store)): AxPath<(String, String)>) -
              ?m r:memoryId ?id ; r:memoryLevel ?l ; r:windowStart ?ws ; r:windowEnd ?we }} }}"
     );
     // Summaries carry their text up front, so hovering the upper levels needs
-    // no round trip. Single memories do not: on lUX that would be 34,000
+    // no round trip. Single memories do not: on a large soul that would be 34,000
     // texts shipped to draw a picture of their timing.
     let texts = format!(
         "PREFIX r: <{RAVEL}>

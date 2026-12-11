@@ -2,7 +2,7 @@
   // The videos of a store or a video set, newest first: each clip's still,
   // its length, and on hover the clip itself, playing silently. Showing, not
   // watching: the Pan section is where a clip is found and placed, and a
-  // video app of its own is where it is watched (goodlux, 2026-11-12).
+  // video app of its own is where it is watched (per goodlux).
   // A store holds tens of videos, not 200,000, so every cell exists.
   import type { Video } from './api'
   import { thumbUrl, mediaUrl } from './api'

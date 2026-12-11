@@ -1,10 +1,10 @@
 <script lang="ts">
   // The left rail: the stores pand holds, then the open store's photos and
-  // videos, each with its own sets (goodlux, 2026-11-12: two kinds of set
+  // videos, each with its own sets (per goodlux: two kinds of set
   // because they behave differently), and at the foot what the keys do.
   // Sets are listed by name only and filed into months and days by the date
   // of their first item; one filter box finds a set of either kind
-  // (goodlux, 2026-11-13).
+  // (per goodlux).
   import type { Store, IndexState, Health, Videos } from './api'
   import { hasPhoto, mediaIdIn, callerLine } from './api'
   import { count, day } from './format'
@@ -37,7 +37,7 @@
   let filter = $state('')
   const f = $derived(filter.trim().toLowerCase())
 
-  // The same box finds one photo or clip by its id (goodlux, 2026-11-17).
+  // The same box finds one photo or clip by its id (per goodlux).
   // A bare id, a Pan address or a file name all work. Clips are already
   // here; whether a photo exists is asked of pand, through its facts.
   const wantId = $derived(mediaIdIn(filter))
@@ -262,7 +262,7 @@
       pand {health.pand.version} · {health.pand_url.replace('http://', '')}
       <br />
       <!-- Whether pand knows who is asking: only when the owner started this
-           server himself (goodlux, 2026-11-16). -->
+           server themselves (per goodlux). -->
       <span title={health.caller ? JSON.stringify(health.caller) : (health.identity_note ?? '')}>
         caller {callerLine(health.caller) ?? 'unknown'}
       </span>

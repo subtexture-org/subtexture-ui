@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Pan section: look through a Pan store fast, and rate it from the
   // keyboard. Ported from pan-ui's Library; the Lab and Config stay out
-  // (goodlux, 2026-11-06). Talks only to /api/pan, which talks only to pand.
+  // (per goodlux). Talks only to /api/pan, which talks only to pand.
   import { onMount } from 'svelte'
   import LeftRail from './LeftRail.svelte'
   import Grid from './Grid.svelte'
@@ -33,7 +33,7 @@
   let set = $state<string | null>(null)
 
   // Videos sit beside photos, not among them: their own list, sets and
-  // viewer (goodlux, 2026-11-12). A store holds tens, so they are asked of
+  // viewer (per goodlux). A store holds tens, so they are asked of
   // pand whole and fresh, with no index.
   let kind = $state<'photos' | 'videos'>('photos')
   let videos = $state<Videos | null>(null)
@@ -47,7 +47,7 @@
   const vhere = $derived(vlist[vcursor] ?? null)
   // The clips made from the photo under the cursor, newest first. The clip
   // holds the link to its still; this reads the same link from the image's
-  // end, so pand needs nothing new (goodlux, 2026-11-17).
+  // end, so pand needs nothing new (per goodlux).
   const clipsHere = $derived.by(() => {
     const id = images && cursor >= 0 ? images.ids[cursor] : null
     return id && videos ? videos.videos.filter((v) => v.stills.includes(id)) : []
@@ -65,7 +65,7 @@
   let cursor = $state(0)
   let mode = $state<'grid' | 'loupe'>('grid')
 
-  // SAM 3's regions over the loupe, on S (goodlux, 2026-11-15). The choice
+  // SAM 3's regions over the loupe, on S (per goodlux). The choice
   // is remembered. Regions are asked for once the cursor rests, and kept
   // for the last images seen so stepping back is free.
   let seg = $state(readSeg())
@@ -84,7 +84,7 @@
     if (!seg) segOnly = null
   }
   // The render request and the caption, side by side over the loupe, on T,
-  // with a slider for how strongly they sit there (goodlux, 2026-11-17).
+  // with a slider for how strongly they sit there (per goodlux).
   // Both are remembered.
   let text = $state(readText())
   type TextOverlayState = { on: boolean; opacity: number; colour: boolean }
@@ -104,7 +104,7 @@
       localStorage.setItem('pan.textColour', text.colour ? '1' : '0')
     } catch {}
   }
-  // The pose stage's skeletons over the loupe, on O (goodlux, 2026-11-17).
+  // The pose stage's skeletons over the loupe, on O (per goodlux).
   let pose = $state(readPose())
   function readPose(): boolean {
     try {
@@ -128,7 +128,7 @@
   // Panels that can be put away: the two sides and the filmstrip. Each is
   // remembered across reloads.
   // The photo and video filmstrips are put away separately: hiding one
-  // must not hide the other (goodlux, 2026-11-15).
+  // must not hide the other (per goodlux).
   type Panels = { left: boolean; right: boolean; film: boolean; vfilm: boolean }
   let panels = $state<Panels>(readPanels())
   function readPanels(): Panels {
@@ -220,7 +220,7 @@
   /** Ask pand for the store's videos; keep the cursor on keepId. */
   /** Marks made while a list is being fetched. The list answers for the
    *  moment it was read, so a key pressed while it was on its way would be
-   *  undone when it lands; these are laid over it again (found 2026-11-15,
+   *  undone when it lands; these are laid over it again (found,
    *  with the same gap on the server). Kept only while a fetch is open. */
   type Made = { kind: 'photos' | 'videos'; id: string; m: { rating?: number; flag?: number } }
   let made: Made[] = []
@@ -275,7 +275,7 @@
   }
 
   /** Open a video set, or All videos. From the left rail it starts at the
-   *  top, the newest clip (goodlux, 2026-11-15: All videos must open on the
+   *  top, the newest clip (per goodlux: All videos must open on the
    *  latest); from a clip's own panel it stays on that clip. */
   function openVideos(s: string | null, top = false) {
     const keep = top ? null : (vhere?.id ?? null)
@@ -295,8 +295,8 @@
     writeHash()
   }
 
-  /** Stars and flags on a clip, the same keys as on a photo (goodlux,
-   *  2026-11-13). The clip changes at once; the server's queue saves it to
+  /** Stars and flags on a clip, the same keys as on a photo (per goodlux). The clip changes at
+   *  once; the server's queue saves it to
    *  Pan, which takes them on any media. */
   function vapply(m: { rating?: number; flag?: number }, advance: boolean) {
     const v = vhere
@@ -522,7 +522,7 @@
 
   /** , and . step the flag: , toward pick, . toward reject, through no
    *  flag on the way. P X U stay for Lightroom hands; these sit together,
-   *  so flagging needs no looking down (goodlux, 2026-11-05). */
+   *  so flagging needs no looking down (per goodlux). */
   function stepFlag(toPick: boolean) {
     const m = marksHere()
     if (!m) return
@@ -533,7 +533,7 @@
    *  images are average or liked, so each is one press from unrated:
    *  Shift-Down gives 3, Shift-Up 4. Then one star at a time between 1
    *  and 5, so 2 and 5 are two presses and 1 is three. Back to unrated
-   *  is 0 (goodlux, 2026-11-06). */
+   *  is 0 (per goodlux). */
   function stepRating(up: boolean) {
     const m = marksHere()
     if (!m) return
@@ -631,7 +631,7 @@
     else if (e.code === 'Period') stepFlag(false)
     else if (e.key === 'ArrowDown') move(cursor + (mode === 'grid' ? cols : 1))
     else if (e.key === 'ArrowUp') move(cursor - (mode === 'grid' ? cols : 1))
-    // \ is R for the right hand, by the arrows (goodlux, 2026-11-06).
+    // \ is R for the right hand, by the arrows (per goodlux).
     else if (e.code === 'KeyR' || e.code === 'Backslash') adv ? jumpBack() : jump()
     else if (e.key === 'Home') move(0)
     else if (e.key === 'End') move(Infinity)
@@ -776,7 +776,7 @@
       {/if}
     </span>
     <!-- Always here, so it is never hunted for: not in a panel that moves
-         with the image's text or hides with the panel (goodlux, 2026-11-15). -->
+         with the image's text or hides with the panel (per goodlux). -->
     <button
       class="segbtn"
       class:on={seg && kind === 'photos'}

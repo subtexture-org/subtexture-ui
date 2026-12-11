@@ -1,7 +1,7 @@
 //! What SAM 3 found in one image: the regions pand recorded from the
 //! segment stage, with what SAM 3 was asked to look for, so the loupe can
 //! draw them over the picture and a person can check them by eye
-//! (goodlux, 2026-11-15).
+//! (per goodlux).
 //!
 //! pand keeps one `pan:RegionData` enrichment per image (`pan:regionData`),
 //! holding a `pan:Region` per thing found (`pan:item`): a descriptor (the

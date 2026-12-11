@@ -3,7 +3,7 @@
 //! Three sections, one per daemon: Pan (`pand`), ravel (`raveld`) and
 //! git-lex (`gitlexd`). Each section talks only to its own daemon, only over
 //! HTTP, and never to another section; `build.rs` refuses a build that
-//! breaks that (goodlux, 2026-11-06). A section whose daemon is not running
+//! breaks that (per goodlux). A section whose daemon is not running
 //! is shown switched off, so someone with only Pan installed has a Pan app.
 //!
 //! This file is the shell: it mounts each section under `/api/<section>`,
@@ -154,7 +154,7 @@ async fn api_sections(State(s): S) -> Response {
 /// The page and its files keep the same names from build to build, so the
 /// browser must ask each time whether it has the latest: otherwise a
 /// reload after a rebuild can mix a new page with an old script, half an
-/// app (goodlux saw it, 2026-11-15). Everything is local; asking is free.
+/// app (per goodlux). Everything is local; asking is free.
 const NO_CACHE: &str = "no-cache, must-revalidate";
 
 async fn index(State(s): S) -> Response {

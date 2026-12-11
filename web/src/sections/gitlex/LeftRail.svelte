@@ -76,7 +76,7 @@
    *  Every repo runs the base kit — `git lex init` installs it — so base is
    *  not a group of its own that other repos sit outside of; it is the floor
    *  they all stand on. The groups are what sits on top of it: nothing (base
-   *  only), the soul kit, or some other kit (goodlux, 2026-09-24). A repo
+   *  only), the soul kit, or some other kit (per goodlux). A repo
    *  with no kit recorded at all is counted as base only, because that is
    *  what it can be drawn as.
    *
@@ -192,7 +192,7 @@
               class:failed={sy?.state === 'failed'}
               disabled={sy?.state === 'running'}
               title={sy?.state === 'running'
-                ? 'gitlexd is rebuilding the graph from this repo — lUX takes a few minutes'
+                ? 'gitlexd is rebuilding the graph from this repo — a large one takes a few minutes'
                 : sy?.state === 'failed'
                   ? `last sync failed: ${sy.message}`
                   : 'ask gitlexd to sync — rebuilds the graph from commits that already exist, writes no commit of its own'}

@@ -43,7 +43,7 @@
 
   /** The repo-relative path a File IRI carries.
    *
-   *  `https://repolex.ai/7r1pl3f0rc3/w3bl0rd/git-lex/File/Soul/Note/x.md` ->
+   *  `https://repolex.ai/<org>/<store>/git-lex/File/Soul/Note/x.md` ->
    *  `Soul/Note/x.md`, whatever store the address is in.
    *  Null for anything that is not a File IRI — a Thing has no path, because
    *  a Thing is not a file. */
@@ -159,7 +159,7 @@
 
       // One view for every repo: each markdown file, coloured by its kit
       // type where it has one and by its folder where it does not
-      // (goodlux, 2026-09-24). There used to be a base view and a typed view,
+      // (per goodlux). There used to be a base view and a typed view,
       // and a small corpus with a kit installed but nothing typed opened in
       // the empty one.
       const l = await loadLayout(repo.id)

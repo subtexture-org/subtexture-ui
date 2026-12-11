@@ -3,7 +3,7 @@
 //! Unlike images there is no index to keep: a store holds tens of videos,
 //! and pand answers for all of them in milliseconds. The Pan section only
 //! shows them, so a viewer can see a clip is in Pan, where it sits and what
-//! it was made from (goodlux, 2026-11-12). Watching, ordering and remixing
+//! it was made from (per goodlux). Watching, ordering and remixing
 //! belong to a video app of their own.
 
 use super::pand::{PAN, Pand, local};
@@ -36,7 +36,7 @@ pub struct VideoSet {
     pub description: Option<String>,
     pub count: usize,
     /// Unix seconds of when the set was made (its created_date in pand).
-    /// The rail files a video set under this day (goodlux, 2026-11-13).
+    /// The rail files a video set under this day (per goodlux).
     pub first: i64,
     /// Unix seconds of its newest clip, or `first` when it has none.
     pub last: i64,

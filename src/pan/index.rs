@@ -27,7 +27,7 @@ pub struct Index {
     /// capture or render time) where the file carried one, else
     /// `pan:createdDate` (when the Pan record was made, which every image has
     /// from ingest). The media date is preferred, never required: an image
-    /// without one must still be listed (goodlux, 2026-11-12).
+    /// without one must still be listed (per goodlux).
     pub t: Vec<i64>,
     pub rating: Vec<u8>,
     pub flag: Vec<i8>,
@@ -51,7 +51,7 @@ pub struct SetInfo {
 impl Index {
     /// Ask pand for the three things the listing needs, all at once.
     pub async fn build(pand: &Pand, store: &str) -> Result<Index, String> {
-        // Two plain queries joined here, not one OPTIONAL in SPARQL: on lUX
+        // Two plain queries joined here, not one OPTIONAL in SPARQL: on a large soul
         // the OPTIONAL took 15 s, each of these about 2 s.
         let dates = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:createdDate ?d }}");
         let media = format!("PREFIX pan: <{PAN}> SELECT ?m ?d WHERE {{ ?m pan:mediaCreatedDate ?d }}");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // What SAM 3 found, drawn over the loupe (goodlux, 2026-11-15: to see
+  // What SAM 3 found, drawn over the loupe (per goodlux: to see
   // what SAM 3 sees, and so check it by eye). The drawing has the image's
   // own pixel size as its coordinate space and fits the frame the way the
   // image does, so an outline lands on the thing it outlines at any size.

@@ -7,7 +7,7 @@
 //!
 //! **Every cache entry carries the repo's identity and the HEAD it was built
 //! from, and is thrown away when either changes.** A cached figure presented
-//! as current is the defect that produced four separate bugs on 2026-08-27,
+//! as current is the defect that once produced four separate bugs in a day,
 //! including an axis that showed an 18-day-old snapshot as "now". The
 //! metadata says when it was built and whether it came from cache, so the
 //! page can say so too.
@@ -15,7 +15,7 @@
 //! The cache is keyed on the repo's squad and username, not on a hash of the
 //! path. A path is where a repo is sitting today; the name is which repo it
 //! is. Key on the path and every `mv` silently orphans the cache. (It was
-//! keyed on the genesis sha until gitlexd stopped sending one, 2026-11-20.)
+//! keyed on the genesis sha until gitlexd stopped sending one.)
 
 use super::layout::{self, Layout};
 use super::sparql::SparqlClient;
@@ -114,7 +114,7 @@ pub async fn build_from_server(
     // Which files every commit touched, up to the commit the store was built
     // from. git-lex-ui ran `git log --name-only` in the repo for this; this
     // section may not touch the repo, so it waits for gitlexd to serve it
-    // (asked of w4r3z 2026-11-06 as G3). Until then the spiral cannot be
+    // (asked of w4r3z as G3). Until then the spiral cannot be
     // dated, and says so rather than guessing.
     let history = history_from_daemon(&c).await?;
 
@@ -167,7 +167,7 @@ pub async fn build_from_server(
 /// served yet; see `build_from_server`.
 async fn history_from_daemon(_c: &SparqlClient) -> Result<HashMap<String, layout::PathHistory>, String> {
     Err("this soul cannot be drawn here yet: the spiral dates every document by the commits \
-         that touched it, and gitlexd does not serve that history yet (requested from w4r3z \
-         on 2026-11-06). git-lex-ui still draws it until then."
+         that touched it, and gitlexd does not serve that history yet (requested from w4r3z). \
+         git-lex-ui still draws it until then."
         .to_string())
 }

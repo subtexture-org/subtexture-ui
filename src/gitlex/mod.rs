@@ -6,9 +6,9 @@
 //! their commits, the spiral's inputs, and syncs. git-lex-ui also read the
 //! machine registry, ran git in each repo and read documents off disk; none
 //! of that survives here. What gitlexd does not serve yet (a repo's HEAD,
-//! a document's text, each commit's changed files) was asked of w4r3z on
-//! 2026-11-06, and until it lands the section says so where it would be
-//! shown (goodlux, 2026-11-06: what a UI needs from a daemon is built into
+//! a document's text, each commit's changed files) was asked of w4r3z,
+//! and until it lands the section says so where it would be
+//! shown (per goodlux: what a UI needs from a daemon is built into
 //! the daemon).
 
 mod daemon;
@@ -285,14 +285,14 @@ struct FileQuery {
 }
 
 /// A document's text. git-lex-ui read it off disk; this section may not, and
-/// gitlexd does not serve file text yet (asked of w4r3z 2026-11-06 as G2).
+/// gitlexd does not serve file text yet (asked of w4r3z as G2).
 async fn api_file(AxPath((org, store)): AxPath<(String, String)>, axum::extract::Query(_q): axum::extract::Query<FileQuery>) -> Response {
     if let Err(r) = key_of(&org, &store) {
         return r;
     }
     err(
         StatusCode::NOT_IMPLEMENTED,
-        "gitlexd does not serve a document's text yet (requested 2026-11-06); its facts are in the info tab",
+        "gitlexd does not serve a document's text yet (requested); its facts are in the info tab",
     )
 }
 

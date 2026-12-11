@@ -1,6 +1,6 @@
 // The address bar is shared by every section, so each one owns only what
-// follows its own name: #pan/7r1pl3f0rc3/s3lk13/set/xq6pn76a, #ravel/7r1pl3f0rc3/w3bl0rd/w3-3405,
-// #gitlex/e3d71e7f. A section writes its part only while it is the one on
+// follows its own name: #pan/<org>/<store>/set/<id>, #ravel/<org>/<store>/<node>,
+// #gitlex/<id>. A section writes its part only while it is the one on
 // screen, and the shell remembers each section's last address so switching
 // back lands where you left it.
 

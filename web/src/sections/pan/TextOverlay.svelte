@@ -1,6 +1,6 @@
 <script lang="ts">
   // The render request and the caption, side by side over the image
-  // (goodlux, 2026-11-17): the request on the left, the caption on the
+  // (per goodlux): the request on the left, the caption on the
   // right, each under the name it already has, whole, so the two can be compared against
   // the picture without scrolling a panel. The letters are sized so both
   // fit the stage; only a very long text scrolls.
@@ -18,7 +18,7 @@
     colour: boolean
     /** SAM 3's regions, when its overlay is on: a word SAM 3 was asked to
      *  find then takes its outline's colour, and pointing at the word
-     *  lights the outline (Selkie's idea, 2026-11-17). */
+     *  lights the outline (selkie's idea). */
     regions?: Regions | null
     segOnly?: string | null
     onseghover?: (label: string | null) => void
@@ -70,7 +70,7 @@
   const askedName = $derived(request || !prompt ? 'render request' : 'render prompt')
   // The right column is the caption where there is one. A clip has none
   // yet, so it shows Pan's description of the clip under that name
-  // (goodlux, 2026-11-17).
+  // (per goodlux).
   const described = $derived(pick('description'))
   const short = $derived(pick('shortCaption'))
   const long = $derived(pick('longCaption'))
@@ -134,7 +134,7 @@
   let h = $state(0)
   // A short text is sized as if it were a typical photo's request and
   // caption, so a clip with a one-line description reads at the same size
-  // as a photo and does not grow to fill the room (goodlux, 2026-11-17).
+  // as a photo and does not grow to fill the room (per goodlux).
   const TYPICAL = 1600
   const fs = $derived.by(() => {
     const chars = Math.max(asked?.length ?? 0, hasCaption ? (long?.length ?? 0) + (short?.length ?? 0) : (described?.length ?? 0), TYPICAL)

@@ -7,12 +7,12 @@
 //! server signs with its own key, carrying that grant; a daemon checking it
 //! learns who the request is for (the grantor) and which service is acting.
 //!
-//! This replaced the owner's own token (`--owner`, 2026-11-16), which git-lex
+//! This replaced the owner's own token (`--owner`), which git-lex
 //! refuses to any process an agent started, so every restart after a build
 //! dropped goodlux to "caller unknown". A service token is not refused that
 //! way: it works whoever starts the server, because what vouches for it is
 //! the grant, not the person at the keyboard. There is deliberately no
-//! fallback to `--owner` (w4r3z-lex, 2026-11-17).
+//! fallback to `--owner` (per w4r3z-lex).
 //!
 //! The person grants it once, from their own repo in a plain terminal:
 //!     git lex identity grant subtexture-ui --scope "pan:read pan:write ravel:read git-lex:read syrinx:read"

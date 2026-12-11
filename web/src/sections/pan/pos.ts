@@ -1,5 +1,5 @@
 // Nouns, verbs and adjectives, found in the page for the text overlay
-// (goodlux, 2026-11-17: each kind of word in its own colour, to read a
+// (per goodlux: each kind of word in its own colour, to read a
 // long prompt at a glance). The tagger is only fetched the first time the
 // overlay asks, so the rest of the page never carries it.
 export type Kind = 'n' | 'v' | 'a' | null

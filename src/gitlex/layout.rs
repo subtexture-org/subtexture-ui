@@ -3,7 +3,7 @@
 //! One view for every repo: every markdown file, dated by git, coloured by
 //! its kit type where it has one and by its folder where it does not. There
 //! used to be a second, typed-only view built from the store's `now` view;
-//! it was removed on 2026-10-04 (goodlux), since the one view draws
+//! it was removed (per goodlux), since the one view draws
 //! everything it drew.
 //!
 //! A document's position is **when it first appeared**, drawn as a spiral:
@@ -44,7 +44,7 @@ use std::collections::{HashMap, HashSet};
 const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
 // Graph names are written short: gitlexd reads a short address as being in
 // the store that is asked, and refuses a full one from before the stores
-// got their own roots (goodlux, 2026-11-19).
+// got their own roots (per goodlux).
 const NOW: &str = "git-lex/NamedGraph/now";
 const ONE_GRAPH: &str = "git-lex/LexHistoryGraph";
 const COMMITS: &str = "git-lex/NamedGraph/commits";
@@ -59,8 +59,8 @@ pub fn q_alias() -> String {
 /// The kit type of every file that has one, read through its Thing.
 ///
 /// A type lives on the Thing and the Thing names its file with `gl:fileId`,
-/// which is complete on every soul measured (zero Things without a file,
-/// 2026-09-23). So one join colours a file by what a kit says it is, and a
+/// which is complete on every soul measured (zero Things without a
+/// file). So one join colours a file by what a kit says it is, and a
 /// file no kit has typed simply does not come back — it keeps its folder.
 pub fn q_types() -> String {
     format!(
@@ -77,7 +77,7 @@ pub fn q_types() -> String {
 /// and then every predicate outside the `ontology/git-lex/` namespace — which
 /// excludes `gl:relatedToId`, the predicate souls use to declare a reference
 /// from one document to another. So the declared references were never drawn
-/// at all: on lUX that is 14,529 links absent from a picture claiming to show
+/// at all: on a large soul that is 14,529 links absent from a picture claiming to show
 /// how the soul connects.
 ///
 /// This asks the question the other way round. An edge is a triple from a
@@ -92,7 +92,7 @@ pub fn q_types() -> String {
 /// This is the real creation order, not a guess from the endpoints' ages.
 /// git-lex reifies every statement and records the commit that asserted it,
 /// so a link carries its own birthday: `?e rdf:reifies <<( ?s ?p ?o )>> ;
-/// gl:assertedIn ?c`. Measured on W3BL0RD: 3,083 reified statements, of which
+/// gl:assertedIn ?c`. Measured on a small soul: 3,083 reified statements, of which
 /// `md:linksTo` is the single most common at 731, spread across commits
 /// 1-184. `gl:relatedToId` is reified too, 25 of them, all late (154-180) —
 /// which is itself true history, since the declared-reference vocabulary only
@@ -162,7 +162,7 @@ pub fn q_edges() -> String {
 /// frontmatter key (`title:` rather than `soul.Note.title:`) cannot bind to a
 /// class property, so git-lex emits it under the `fm/` fallback namespace
 /// attached to the FILE subject — never to the Thing. Asking a Thing for
-/// `fm:title` therefore matches nothing every time. Measured on W3BL0RD: 33
+/// `fm:title` therefore matches nothing every time. Measured on a small soul: 33
 /// `fm:title` against 4 `gl:title`, and `gl:name` on exactly one subject in
 /// the whole store, so roughly 89% of the titles that exist were unreachable
 /// from the plane the query ran on.
@@ -194,7 +194,7 @@ pub fn q_labels() -> String {
 /// file tree is complete.
 ///
 /// git-lex keeps it in one `filetree` graph, addressed by path (git-lex
-/// 183c0ce, 2026-10-04). A store not synced since then still has the older
+/// 183c0ce). A store not synced since then still has the older
 /// per-commit `filetree/<sha>` graph, so both are read; a store only ever
 /// holds one of them.
 pub fn q_filetree(store_head: &str) -> String {
@@ -234,7 +234,7 @@ pub fn q_dates() -> String {
 /// A predicate that produced at least one drawn edge.
 ///
 /// Carried because edge density is dominated by a handful of predicates and
-/// the picture is unreadable without a way to switch them off: on lUX,
+/// the picture is unreadable without a way to switch them off: on a large soul,
 /// 14,529 of 18,131 drawn links are `relatedToId` alone. A legend you cannot
 /// act on is decoration.
 #[derive(Debug, Clone, Serialize)]
@@ -270,7 +270,7 @@ pub struct Dropped {
     pub examples: Vec<String>,
     /// Which predicates produced these, largest first.
     ///
-    /// One total is nearly useless here. lUX drops 6,425 links whose target
+    /// One total is nearly useless here. A large soul drops 6,425 links whose target
     /// is not a document — and 5,365 of those are a single predicate,
     /// `copia:lookMomentId`, pointing at Moment records that were never
     /// documents in this store. That is a systematic fact about the shape of
@@ -315,7 +315,7 @@ pub struct LayoutMeta {
     /// the oldest surviving document, and of the newest.
     ///
     /// These are NOT the repo's first and last commit, and the difference is
-    /// not small: on lUX the oldest document still in the store was born at
+    /// not small: on a large soul the oldest document still in the store was born at
     /// ordinal 104 of 3,487, so 103 commits of history precede the centre.
     /// The view used to caption the centre as "this soul's first commit",
     /// which was a claim about the repository made from data about its
@@ -468,12 +468,12 @@ fn turns_for(n: usize) -> u32 {
 
 /// Scale dots up on a sparse spiral, and never down on a crowded one.
 ///
-/// Dot size was tuned by @goodlux on 2026-09-04 against a soul of a couple of
+/// Dot size was tuned by goodlux against a soul of a couple of
 /// hundred documents, where the complaint was that dots read as blobs. The
 /// number that came out of that is right for that density and only that
 /// density: the spiral fills the view whatever it holds, so a repo with a
 /// fifth of the documents gets a fifth of the neighbours, and the same dots
-/// read as dust. Measured on a 21-document corpus, 2026-09-23 — the size of
+/// read as dust. Measured on a 21-document corpus — the size of
 /// corpus someone brings to git-lex on their first day.
 ///
 /// `REFERENCE` is documents-per-turn at the density that tuning was done at,
@@ -532,9 +532,9 @@ fn is_markdown(path: &str) -> bool {
 }
 
 /// A folder is split one level further when it holds more than this share of
-/// the documents. lUX keeps 94% of its markdown under `Copia/`; coloured by
+/// the documents. One large soul keeps 94% of its markdown under `Copia/`; coloured by
 /// top folder that is a one-colour picture that says nothing. A third, not a
-/// majority: at 60% W3BL0RD (51% `Soul/`) still drew every journal, note and
+/// majority: at 60% a smaller one (51% `Soul/`) still drew every journal, note and
 /// exploration in one colour, which is the one distinction a soul's owner
 /// most wants to see. At most two folders can pass a third, so the legend
 /// stays short.
@@ -617,7 +617,7 @@ pub fn build_base(
 
     // --- what colours each file ---------------------------------------------
     //
-    // One view for every repo (goodlux, 2026-09-24). A file a kit has typed
+    // One view for every repo (per goodlux). A file a kit has typed
     // is coloured by its type; a file nothing has typed is coloured by its
     // folder. A plain repo therefore draws exactly as the old base view did,
     // and a soul draws its Notes and Journals as types with only the untyped
@@ -630,7 +630,7 @@ pub fn build_base(
     let mut type_of: HashMap<String, &str> = HashMap::new();
     for r in &type_rows {
         // File IRIs carry the path unencoded, the same form the ids below
-        // are built in (checked: no `%` in any W3BL0RD file IRI).
+        // are built in (checked: no `%` in any file IRI of the soul checked).
         let rel = r.file.strip_prefix(file_prefix.as_str()).unwrap_or(&r.file);
         let e = type_of.entry(rel.to_string()).or_insert(r.ty.as_str());
         if r.ty.as_str() < *e {
@@ -889,7 +889,7 @@ fn place_and_pack(
         // Size is how many times the document changed, compressed so a
         // 300-event document does not swallow its neighbours, then opened up
         // by however much empty track this repo has. See `density_scale`:
-        // the 2026-09-04 tuning was done on a dense soul and quietly assumed
+        // the first tuning was done on a dense soul and quietly assumed
         // every repo would be dense. See also LAYOUT_VERSION in
         // layout_api.rs — the cache is keyed by HEAD, which cannot see a
         // change to this line.
@@ -1280,7 +1280,7 @@ mod tests {
     }
 
     /// A folder holding a large share of the repo is split, or the picture is
-    /// one colour. lUX is 94% `Copia/`; W3BL0RD is 51% `Soul/`.
+    /// one colour. one soul is 94% `Copia/`; another is 51% `Soul/`.
     #[test]
     fn a_folder_holding_most_of_the_repo_is_split_one_level_down() {
         let l = base(&[
