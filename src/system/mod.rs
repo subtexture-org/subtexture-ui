@@ -85,6 +85,11 @@ pub struct Row {
     pub kinds: Vec<Kind>,
     /// The last answer from each thing this daemon depends on.
     pub upstream: Vec<Upstream>,
+    /// The daemon's own verdict on itself (`ok`), when it gives one. A daemon
+    /// that answers but says false is up and in trouble, not down.
+    pub ok: Option<bool>,
+    /// What it names as the trouble: iris's `down`, raveld's `failing`.
+    pub trouble: Vec<String>,
 }
 
 #[derive(Serialize, Debug, Default, Clone, PartialEq)]
@@ -159,8 +164,16 @@ async fn ask(http: &reqwest::Client, d: &Daemon) -> Row {
 /// Fill a row from a `/health` body. Every field is optional.
 pub fn read_health(row: &mut Row, v: &Value) {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
-    row.up = v.get("ok").and_then(Value::as_bool).unwrap_or(true)
-        || v.get("status").and_then(Value::as_str) == Some("ok");
+    row.up = true;
+    row.ok = v.get("ok").and_then(Value::as_bool);
+    for k in ["down", "failing"] {
+        for t in v.get(k).and_then(Value::as_array).into_iter().flatten() {
+            let name = t.as_str().map(str::to_string).or_else(|| {
+                ["name", "store", "service", "id"].iter().find_map(|f| t.get(*f).and_then(Value::as_str)).map(str::to_string)
+            });
+            row.trouble.push(name.unwrap_or_else(|| t.to_string()));
+        }
+    }
     row.version = s("version");
     // raveld reports it inside identity, as auth_mode.
     row.auth_mode = s("authMode").or_else(|| v.pointer("/identity/auth_mode").and_then(Value::as_str).map(str::to_string));
@@ -320,5 +333,17 @@ mod tests {
         read_health(&mut r, &json!({"ok": true, "upstreamLastAnswer": {"ok": true, "at": "t", "detail": null}}));
         assert_eq!(r.upstream.len(), 1);
         assert_eq!((r.upstream[0].name.as_str(), r.upstream[0].ok), ("upstream", Some(true)));
+    }
+
+    #[test]
+    fn a_daemon_that_answers_not_ok_is_up_and_says_why() {
+        let mut row = Row::default();
+        read_health(&mut row, &json!({"ok": false, "version": "0.3.0", "down": ["gliner"]}));
+        assert!(row.up);
+        assert_eq!(row.ok, Some(false));
+        assert_eq!(row.trouble, vec!["gliner".to_string()]);
+        let mut rv = Row::default();
+        read_health(&mut rv, &json!({"ok": false, "failing": [{"store": "q/u", "error": "x"}]}));
+        assert_eq!(rv.trouble, vec!["q/u".to_string()]);
     }
 }
