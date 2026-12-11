@@ -14,9 +14,9 @@ use serde_json::Value;
 pub const DEFAULT_URL: &str = "http://127.0.0.1:7881";
 
 /// Written short: raveld resolves it against the store being asked, whose
-/// addresses all begin `https://repolex.ai/{org}/{store}/` (per goodlux).
+/// addresses all begin `https://subtexture.org/{org}/{store}/` (per goodlux).
 pub const MEMORY_GRAPH: &str = "ravel/NamedGraph/optmem";
-pub const RAVEL: &str = "https://repolex.ai/ontology/ravel/";
+pub const RAVEL: &str = "https://subtexture.org/ontology/ravel/";
 
 #[derive(Clone)]
 pub struct Raveld {

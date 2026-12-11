@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn reads_people_and_keeps_joint_order() {
         let head = vec![row(&[Some("1536"), Some("1024"), Some("rtmw-x-l")])];
-        let items = vec![row(&[Some("https://repolex.ai/o/s/pan/Pose/a"), Some("1,2,3;bad;4.5,5,6;")])];
+        let items = vec![row(&[Some("https://subtexture.org/o/s/pan/Pose/a"), Some("1,2,3;bad;4.5,5,6;")])];
         let r = assemble("x", head, items);
         assert!(r.posed);
         assert_eq!((r.width, r.height), (Some(1536), Some(1024)));

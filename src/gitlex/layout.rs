@@ -41,7 +41,7 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-const GL_FILE: &str = "https://repolex.ai/ontology/git-lex/File";
+const GL_FILE: &str = "https://subtexture.org/ontology/git-lex/File";
 // Graph names are written short: gitlexd reads a short address as being in
 // the store that is asked, and refuses a full one from before the stores
 // got their own roots (per goodlux).
@@ -49,7 +49,7 @@ const NOW: &str = "git-lex/NamedGraph/now";
 
 pub fn q_alias() -> String {
     format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
+        "PREFIX gl: <https://subtexture.org/ontology/git-lex/>
          SELECT ?thing ?file WHERE {{ GRAPH <{NOW}> {{ ?thing gl:fileId ?file }} }}"
     )
 }
@@ -62,7 +62,7 @@ pub fn q_alias() -> String {
 /// file no kit has typed simply does not come back — it keeps its folder.
 pub fn q_types() -> String {
     format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
+        "PREFIX gl: <https://subtexture.org/ontology/git-lex/>
          SELECT ?file ?type WHERE {{
              GRAPH <{NOW}> {{ ?thing gl:fileId ?file ; a ?type FILTER(?type != <{GL_FILE}>) }}
          }}"
@@ -87,7 +87,7 @@ pub fn q_types() -> String {
 /// filtered out here where nobody would ever see it.
 pub fn q_edges() -> String {
     format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
+        "PREFIX gl: <https://subtexture.org/ontology/git-lex/>
          SELECT DISTINCT ?from ?predicate ?target WHERE {{
              GRAPH <{NOW}> {{
                  ?from ?p ?to .
@@ -97,7 +97,7 @@ pub fn q_edges() -> String {
                  FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)
                  FILTER(?p != gl:fileId)
                  FILTER(?p != gl:id)
-                 FILTER(!STRSTARTS(STR(?to), \"https://repolex.ai/ontology/\"))
+                 FILTER(!STRSTARTS(STR(?to), \"https://subtexture.org/ontology/\"))
                  BIND(STR(?p) AS ?predicate)
                  BIND(STR(?to) AS ?target)
              }}
@@ -126,16 +126,16 @@ pub fn q_edges() -> String {
 /// fallback, not a replacement.
 pub fn q_labels() -> String {
     format!(
-        "PREFIX gl: <https://repolex.ai/ontology/git-lex/>
+        "PREFIX gl: <https://subtexture.org/ontology/git-lex/>
          SELECT ?s ?label ?rank WHERE {{
              GRAPH <{NOW}> {{
                  {{ ?s gl:name ?label . BIND(1 AS ?rank) }}
                  UNION
                  {{ ?s gl:title ?label . BIND(2 AS ?rank) }}
                  UNION
-                 {{ ?s <https://repolex.ai/ontology/git-lex/fm/title> ?label . BIND(3 AS ?rank) }}
+                 {{ ?s <https://subtexture.org/ontology/git-lex/fm/title> ?label . BIND(3 AS ?rank) }}
                  UNION
-                 {{ ?s gl:fileId ?f . ?f <https://repolex.ai/ontology/git-lex/fm/title> ?label . BIND(4 AS ?rank) }}
+                 {{ ?s gl:fileId ?f . ?f <https://subtexture.org/ontology/git-lex/fm/title> ?label . BIND(4 AS ?rank) }}
              }}
          }}"
     )
@@ -403,10 +403,10 @@ fn hash01(s: &str) -> f32 {
 }
 
 /// The root of a store that has not been given one of its own.
-pub const PLAIN_ROOT: &str = "https://repolex.ai/";
+pub const PLAIN_ROOT: &str = "https://subtexture.org/";
 
 /// Where a store's File addresses begin: its root (gitlexd's `root` for the
-/// soul, `https://repolex.ai/{squad}/{username}/` once it has one), then
+/// soul, `https://subtexture.org/{squad}/{username}/` once it has one), then
 /// `git-lex/File/`, then the path.
 pub fn file_prefix(root: &str) -> String {
     format!("{root}git-lex/File/")
@@ -1208,7 +1208,7 @@ mod tests {
             .collect();
         let ty = |f: &str, t: &str| TypeRow {
             file: format!("{}{f}", file_prefix(PLAIN_ROOT)),
-            ty: format!("https://repolex.ai/ontology/soul/{t}"),
+            ty: format!("https://subtexture.org/ontology/soul/{t}"),
         };
         let types = vec![
             ty("Soul/Note/a.md", "Note"),

@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_row_without_a_folder_is_keyed_and_shown_by_its_store() {
-        let hidden = json!({"org": "q", "store": "u", "base": "https://repolex.ai/q/u/", "graphs": []});
+        let hidden = json!({"org": "q", "store": "u", "base": "https://subtexture.org/q/u/", "graphs": []});
         assert_eq!(store_of(&hidden), "q/u");
         assert_eq!(shown_name(&hidden), "u");
         let unnamed = json!({"org": null, "store": null, "folder": "/r/plain/", "names_error": "no squad"});

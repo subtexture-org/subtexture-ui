@@ -14,11 +14,11 @@ use std::time::Duration;
 
 /// Where pand listens unless told otherwise.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:7401";
-pub const PAN: &str = "https://repolex.ai/ontology/pan/";
+pub const PAN: &str = "https://subtexture.org/ontology/pan/";
 /// Where every stored address begins. A store's own things go on with
 /// `{org}/{store}/pan/{Class}/{id}`, and a store is named `{org}/{store}`
 /// everywhere, in pand's URLs and in ours (per goodlux).
-pub const ROOT: &str = "https://repolex.ai/";
+pub const ROOT: &str = "https://subtexture.org/";
 
 /// The stored address of one thing in one store.
 pub fn iri(store: &str, class: &str, id: &str) -> String {

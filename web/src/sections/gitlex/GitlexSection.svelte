@@ -43,13 +43,13 @@
 
   /** The repo-relative path a File IRI carries.
    *
-   *  `https://repolex.ai/<org>/<store>/git-lex/File/Soul/Note/x.md` ->
+   *  `https://subtexture.org/<org>/<store>/git-lex/File/Soul/Note/x.md` ->
    *  `Soul/Note/x.md`, whatever store the address is in.
    *  Null for anything that is not a File IRI — a Thing has no path, because
    *  a Thing is not a file. */
   const FILE_MARK = '/git-lex/File/'
   function pathOf(id: string): string | null {
-    const at = id.startsWith('https://repolex.ai/') ? id.indexOf(FILE_MARK) : -1
+    const at = id.startsWith('https://subtexture.org/') ? id.indexOf(FILE_MARK) : -1
     return at < 0 ? null : decodeURIComponent(id.slice(at + FILE_MARK.length))
   }
 
