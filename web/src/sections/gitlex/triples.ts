@@ -2,7 +2,7 @@ import { sparql } from './api'
 
 // Written short: gitlexd reads it as being in the store that is asked.
 const NOW = 'git-lex/NamedGraph/now'
-const GL_FILE_ID = 'https://repolex.ai/ontology/git-lex/fileId'
+const GL_FILE_ID = 'https://subtexture.org/ontology/git-lex/fileId'
 
 export interface Triple {
   s: string
@@ -110,14 +110,14 @@ export function shortUri(u: string): string {
  *  `soul:journalId`, `gl:md/linksTo`, `rdf:type`. */
 export function curie(u: string): string {
   const map: [string, string][] = [
-    ['https://repolex.ai/ontology/git-lex/git2/', 'git2:'],
-    ['https://repolex.ai/ontology/git-lex/md/', 'md:'],
-    ['https://repolex.ai/ontology/git-lex/fm/', 'fm:'],
-    ['https://repolex.ai/ontology/git-lex/', 'gl:'],
-    ['https://repolex.ai/ontology/soul/', 'soul:'],
-    ['https://repolex.ai/ontology/copia/', 'copia:'],
-    ['https://repolex.ai/ontology/pool/', 'pool:'],
-    ['https://repolex.ai/ontology/ravel/', 'ravel:'],
+    ['https://subtexture.org/ontology/git-lex/git2/', 'git2:'],
+    ['https://subtexture.org/ontology/git-lex/md/', 'md:'],
+    ['https://subtexture.org/ontology/git-lex/fm/', 'fm:'],
+    ['https://subtexture.org/ontology/git-lex/', 'gl:'],
+    ['https://subtexture.org/ontology/soul/', 'soul:'],
+    ['https://subtexture.org/ontology/copia/', 'copia:'],
+    ['https://subtexture.org/ontology/pool/', 'pool:'],
+    ['https://subtexture.org/ontology/ravel/', 'ravel:'],
     ['http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'rdf:'],
     ['http://www.w3.org/2000/01/rdf-schema#', 'rdfs:'],
     ['http://www.w3.org/2001/XMLSchema#', 'xsd:'],

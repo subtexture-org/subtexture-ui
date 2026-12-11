@@ -144,7 +144,7 @@ export async function hasPhoto(store: string, id: string): Promise<boolean> {
 }
 
 /** The media id in whatever was pasted: a bare id, a Pan address
- *  (<pan/Image/x>, https://repolex.ai/pan/Video/x) or a file name
+ *  (<pan/Image/x>, https://subtexture.org/pan/Video/x) or a file name
  *  (20261115-040537-g666mkzw.png). Pan's ids are short lowercase letters and
  *  digits, and a file name ends with one. */
 export function mediaIdIn(text: string): string | null {

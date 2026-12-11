@@ -107,8 +107,8 @@ mod tests {
     fn reads_regions_and_what_was_asked() {
         let head = vec![row(&[Some("1536"), Some("1536"), Some("sam3"), Some("2026-11-05T12:30:32-08:00"), Some("eye, hair,hand"), Some("0.4")])];
         let items = vec![
-            row(&[Some("https://repolex.ai/o/s/pan/Region/a"), Some("hair"), Some("0.5"), Some("1,2,3,4"), Some("1,2;3,4;5,6")]),
-            row(&[Some("https://repolex.ai/o/s/pan/Region/b"), Some("eye"), Some("0.9"), None, Some("bad;7,8")]),
+            row(&[Some("https://subtexture.org/o/s/pan/Region/a"), Some("hair"), Some("0.5"), Some("1,2,3,4"), Some("1,2;3,4;5,6")]),
+            row(&[Some("https://subtexture.org/o/s/pan/Region/b"), Some("eye"), Some("0.9"), None, Some("bad;7,8")]),
         ];
         let r = assemble("x", head, items);
         assert!(r.segmented);

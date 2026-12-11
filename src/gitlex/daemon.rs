@@ -270,7 +270,7 @@ mod tests {
         assert_eq!((s[0].squad.as_deref(), s[0].username.as_deref()), (Some("q"), Some("u")));
         // gitlexd sends both pairs on one row; that is one soul, not a duplicate.
         let both = json!([{"folder": "/x", "name": "X", "org": "q", "squad": "q", "store": "u", "username": "u",
-                           "base": "https://repolex.ai/q/u/", "graphs": [], "as_of": {"commit": "abc", "syncing": false}}]);
+                           "base": "https://subtexture.org/q/u/", "graphs": [], "as_of": {"commit": "abc", "syncing": false}}]);
         let s = parse_souls(both).unwrap();
         assert_eq!((s[0].squad.as_deref(), s[0].username.as_deref()), (Some("q"), Some("u")));
     }
@@ -291,10 +291,10 @@ mod tests {
     async fn follows_the_stack_shape_when_it_answers() {
         use axum::{Json, Router, routing::{get, post}};
         let stores = json!({"stores": [
-            {"squad": "7r1pl3f0rc3", "username": "w4r3z", "base": "https://repolex.ai/7r1pl3f0rc3/w4r3z/",
+            {"squad": "7r1pl3f0rc3", "username": "w4r3z", "base": "https://subtexture.org/7r1pl3f0rc3/w4r3z/",
              "folder": "/srv/repos/7r1pl3f0rc3/w4r3z", "as_of": {"commit": null, "syncing": false}, "name": null,
              "synced_to": null, "syncing": false, "last_error": null, "open_error": null, "last_sync_ms": 1234, "syncs": 7},
-            {"squad": null, "username": null, "base": "https://repolex.ai/", "folder": "/r/plain", "as_of": {"commit": null, "syncing": false},
+            {"squad": null, "username": null, "base": "https://subtexture.org/", "folder": "/r/plain", "as_of": {"commit": null, "syncing": false},
              "name": null, "synced_to": null, "syncing": false, "last_error": null, "open_error": null, "last_sync_ms": null, "syncs": 0}]});
         let app = Router::new()
             .route("/git-lex/stores", get(move || { let s = stores.clone(); async move { Json(s) } }))
@@ -318,10 +318,10 @@ mod tests {
     #[test]
     fn reads_a_row_of_the_new_list() {
         // The stack's shape: no genesis, base for root, folder for path.
-        let s = parse_souls(json!({"stores": [{"squad": "q", "username": "u", "base": "https://repolex.ai/q/u/",
+        let s = parse_souls(json!({"stores": [{"squad": "q", "username": "u", "base": "https://subtexture.org/q/u/",
             "folder": "/r/u", "name": "U", "synced_to": "abc", "as_of": {"commit": "abc", "syncing": false}},
-            {"squad": null, "username": null, "base": "https://repolex.ai/", "folder": "/r/plain", "name": null}]})).unwrap();
-        assert_eq!((s[0].root.as_deref(), s[0].path.as_str(), s[0].genesis.as_deref()), (Some("https://repolex.ai/q/u/"), "/r/u", None));
+            {"squad": null, "username": null, "base": "https://subtexture.org/", "folder": "/r/plain", "name": null}]})).unwrap();
+        assert_eq!((s[0].root.as_deref(), s[0].path.as_str(), s[0].genesis.as_deref()), (Some("https://subtexture.org/q/u/"), "/r/u", None));
         assert_eq!(s[1].squad, None);
     }
 

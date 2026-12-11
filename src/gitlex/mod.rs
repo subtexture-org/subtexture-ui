@@ -172,7 +172,7 @@ async fn api_souls(State(s): S) -> Response {
             // what the list itself says of it and the reason in `error`.
             let base = lexd.soul_base(&soul.key);
             let c = SparqlClient::for_soul(lexd.http().clone(), base.clone().unwrap_or_default());
-            let q = "PREFIX g2: <https://repolex.ai/ontology/git-lex/git2/> \
+            let q = "PREFIX g2: <https://subtexture.org/ontology/git-lex/git2/> \
                      SELECT (COUNT(DISTINCT ?c) AS ?n) (MAX(?t) AS ?last) WHERE { \
                      GRAPH <git-lex/NamedGraph/commits> { \
                      ?c g2:ordinalDerived ?o ; g2:committer ?s . ?s g2:xsdDateTimeDerived ?t } }";
