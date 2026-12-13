@@ -27,7 +27,6 @@ use axum::{
 use daemon::{Daemon, Soul, valid_part};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sparql::SparqlClient;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -151,15 +150,10 @@ fn graph_of(s: &Soul) -> Graph {
     }
 }
 
-#[derive(serde::Deserialize, Default)]
-struct CountRow {
-    n: Option<String>,
-    last: Option<String>,
-}
-
 /// Every soul gitlexd holds, with its kit and how much history its graph
 /// has, newest activity first. Two calls per soul, run together: `/info`
-/// and one count over the commits graph.
+/// and `/commits`, which gitlexd reads from git, oldest first. The store no
+/// longer holds a commits graph, so the count cannot come from SPARQL.
 async fn api_souls(State(s): S) -> Response {
     let souls = match s.lexd.souls().await {
         Ok(v) => v,
@@ -171,17 +165,13 @@ async fn api_souls(State(s): S) -> Response {
             // A repo gitlexd cannot be asked about is still listed, with
             // what the list itself says of it and the reason in `error`.
             let base = lexd.soul_base(&soul.key);
-            let c = SparqlClient::for_soul(lexd.http().clone(), base.clone().unwrap_or_default());
-            let q = "PREFIX g2: <https://subtexture.org/ontology/git-lex/git2/> \
-                     SELECT (COUNT(DISTINCT ?c) AS ?n) (MAX(?t) AS ?last) WHERE { \
-                     GRAPH <git-lex/NamedGraph/commits> { \
-                     ?c g2:ordinalDerived ?o ; g2:committer ?s . ?s g2:xsdDateTimeDerived ?t } }";
-            let (info, count) = match base {
-                Ok(_) => tokio::join!(lexd.soul_get(&soul.key, "/info"), c.query::<CountRow>(q)),
+            let (info, commits) = match base {
+                Ok(_) => tokio::join!(lexd.soul_get(&soul.key, "/info"), lexd.soul_get(&soul.key, "/commits")),
                 Err(ref e) => (Err(e.clone()), Err(e.clone())),
             };
             let info = info.unwrap_or(Value::Null);
-            let count = count.ok().and_then(|v| v.into_iter().next()).unwrap_or_default();
+            let commits = commits.ok();
+            let commits = commits.as_ref().and_then(Value::as_array);
             let kit = info.get("kit").and_then(Value::as_str).map(String::from);
             let name = soul
                 .name
@@ -199,8 +189,8 @@ async fn api_souls(State(s): S) -> Response {
                 "graph": graph_of(&soul),
                 "synced_to": soul.synced_to,
                 "head": soul.head,
-                "commits": count.n.and_then(|n| n.parse::<u64>().ok()),
-                "last_commit": count.last,
+                "commits": commits.map(|c| c.len()),
+                "last_commit": commits.and_then(|c| c.last()).and_then(|c| c.get("when")).cloned(),
                 "last_sync_ms": soul.last_sync_ms,
             })
         }
