@@ -1,16 +1,16 @@
 <script lang="ts">
-  // The sidebar every app shares: familiars, then shared stores, each in
-  // alphabetical order and grouped by squad. Choosing one here changes it in
-  // every app. A row the open app does not hold stays in the list, dimmed,
-  // so the list never jumps about as you move between apps.
-  import { who, type WhoEntry } from '../shared/who.svelte'
+  // The list of familiars, then shared stores, each in alphabetical order
+  // and grouped by squad, drawn at the top of every app's left rail. Choosing
+  // one here changes it in every app. A row this app does not hold stays in
+  // the list, dimmed, so the list is the same wherever you are.
+  import { who, type WhoEntry } from './who.svelte'
 
   interface Props {
-    /** The app on screen, as syrinx names apps: pan, ravel, git-lex, horae, punctum. Null for system. */
-    app: string | null
-    onpick: (id: string) => void
+    /** This app, as syrinx names apps: pan, ravel, git-lex, horae, punctum. */
+    app: string
   }
-  let { app, onpick }: Props = $props()
+  let { app }: Props = $props()
+  const onpick = (id: string) => (who.id = id)
 
   function groups(kind: WhoEntry['kind']) {
     const by = new Map<string, WhoEntry[]>()
@@ -25,7 +25,16 @@
   }
   const familiars = $derived(groups('familiar'))
   const stores = $derived(groups('store'))
-  const has = (e: WhoEntry) => !app || e.apps.includes(app)
+  const has = (e: WhoEntry) => e.apps.includes(app)
+
+  // Each app has its own copy of this list, so keep the chosen row in view
+  // in each: a choice made in one app is not scrolled off in the next.
+  let box: HTMLDivElement | undefined = $state()
+  $effect(() => {
+    void who.id
+    void who.entries.length
+    queueMicrotask(() => box?.querySelector('button.on')?.scrollIntoView({ block: 'nearest' }))
+  })
 </script>
 
 {#snippet list(title: string, gs: ReturnType<typeof groups>)}
@@ -49,7 +58,7 @@
   </section>
 {/snippet}
 
-<aside>
+<div class="familiars" bind:this={box}>
   {#if who.error && !who.entries.length}
     <p class="warn">{who.error}</p>
   {:else if !who.entries.length}
@@ -59,10 +68,11 @@
     {#if stores.length}{@render list('stores', stores)}{/if}
     {#if who.error}<p class="warn small" title={who.error}>list may be stale</p>{/if}
   {/if}
-</aside>
+</div>
 
 <style>
-  aside { height: 100%; overflow-y: auto; padding: 0.6rem 0 1.5rem; border-right: 1px solid var(--rule-strong); background: var(--paper); }
+  /* Its own scroll, so a long list never pushes the app's panels off the rail. */
+  .familiars { max-height: 38vh; overflow-y: auto; padding: 0.5rem 0 0.6rem; border-bottom: 1px solid var(--rule-strong); flex-shrink: 0; }
   section + section { margin-top: 1rem; }
   h2 { font-size: 0.66rem; font-weight: normal; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-faint); padding: 0 0.8rem 0.3rem; }
   h3 { font-size: 0.62rem; font-weight: normal; color: var(--ink-faint); padding: 0.45rem 0.8rem 0.15rem; font-family: var(--mono); }
@@ -70,7 +80,7 @@
   ul { list-style: none; margin: 0; padding: 0; }
   button {
     display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 0;
-    padding: 0.18rem 0.8rem; font-family: var(--display); font-size: 0.92rem; color: var(--ink-soft);
+    padding: 0.1rem 0.8rem; font-family: var(--display); font-size: 0.88rem; color: var(--ink-soft);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   button:hover { color: var(--ink); background: var(--paper-tint); }

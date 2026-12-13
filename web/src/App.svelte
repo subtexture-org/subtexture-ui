@@ -9,18 +9,15 @@
   import RavelSection from './sections/ravel/RavelSection.svelte'
   import GitlexSection from './sections/gitlex/GitlexSection.svelte'
   import SystemSection from './sections/system/SystemSection.svelte'
-  import Familiars from './shell/Familiars.svelte'
   import { hashSection, rememberHash, showSection, type SectionId } from './shared/hash'
   import type { Sections } from './shared/sections'
   import { who, whoFromHash, loadWho } from './shared/who.svelte'
 
-  // `app` is the name syrinx gives the app, used to dim the familiars that
-  // have no store in it.
-  const ORDER: { id: SectionId; title: string; daemon: string; app: string | null }[] = [
-    { id: 'pan', title: 'Pan', daemon: 'pand', app: 'pan' },
-    { id: 'ravel', title: 'ravel', daemon: 'raveld', app: 'ravel' },
-    { id: 'gitlex', title: 'git-lex', daemon: 'gitlexd', app: 'git-lex' },
-    { id: 'system', title: 'system', daemon: 'subtexture-ui', app: null },
+  const ORDER: { id: SectionId; title: string; daemon: string }[] = [
+    { id: 'pan', title: 'Pan', daemon: 'pand' },
+    { id: 'ravel', title: 'ravel', daemon: 'raveld' },
+    { id: 'gitlex', title: 'git-lex', daemon: 'gitlexd' },
+    { id: 'system', title: 'system', daemon: 'subtexture-ui' },
   ]
 
   let health = $state<Sections | null>(null)
@@ -43,12 +40,12 @@
     showSection(id, who.id)
   }
 
-  /** A familiar or store chosen in the sidebar: every app follows it. The
-   *  app on screen moves to it now; the others when they are next opened. */
-  function pick(id: string) {
-    who.id = id
-    if (active) showSection(active, id)
-  }
+  // A familiar or store chosen in any app's list: every app follows it. The
+  // address moves to it now for the app on screen; the others when next opened.
+  $effect(() => {
+    const id = who.id
+    if (id && active) showSection(active, id)
+  })
 
   async function poll() {
     try {
@@ -92,7 +89,6 @@
 <div class="shell">
   <header class="stbar">
     <span class="brand">subtexture</span>
-    {#if who.id}<span class="who" title={who.id}>{who.id.split('/')[1]}</span>{/if}
     <nav class="apps" aria-label="apps">
       {#each ORDER as s (s.id)}
         <button
@@ -103,9 +99,8 @@
         >{s.title}</button>
       {/each}
     </nav>
+    {#if who.id}<span class="who" title={who.id}>{who.id.split('/')[1]}</span>{/if}
   </header>
-
-  <Familiars app={ORDER.find((x) => x.id === active)?.app ?? null} onpick={pick} />
 
   <div class="space">
     {#if opened.pan}
@@ -141,11 +136,11 @@
 <style>
   /* The subtexture bar across the top, the familiars down the left, and
      the application space: each app draws its own bar and panels in it. */
-  .shell { display: grid; grid-template-columns: 10.5rem 1fr; grid-template-rows: auto 1fr; height: 100vh; }
-  .stbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.9rem; border-bottom: 1px solid var(--rule-strong); background: var(--paper); }
+  .shell { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  .stbar { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.9rem; border-bottom: 1px solid var(--rule-strong); background: var(--paper); }
   .brand { font-family: var(--display); font-size: 1.05rem; letter-spacing: 0.04em; }
-  .who { font-family: var(--display); font-size: 1.05rem; color: var(--sel-ink); padding-left: 1rem; border-left: 1px solid var(--rule-strong); }
-  nav.apps { display: flex; gap: 0.35rem; margin-left: auto; }
+  .who { margin-left: auto; font-family: var(--display); font-size: 1.05rem; color: var(--sel-ink); }
+  nav.apps { display: flex; gap: 0.35rem; padding-left: 1rem; border-left: 1px solid var(--rule-strong); }
   nav.apps button { font-family: var(--display); font-size: 0.88rem; padding: 0.15rem 0.75rem; color: var(--ink-soft); background: none; border: 1px solid var(--rule-strong); border-radius: 3px; }
   nav.apps button:hover { color: var(--ink); border-color: var(--ink-faint); }
   nav.apps button.on { color: var(--sel-ink); background: var(--sel); border-color: var(--ink-soft); }

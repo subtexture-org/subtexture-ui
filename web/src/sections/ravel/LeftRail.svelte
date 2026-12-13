@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Familiars from '../../shared/Familiars.svelte'
   import type { Soul, Hit, Health } from './api'
   import { count, day, ago, levelName } from './format'
 
@@ -35,6 +36,7 @@
 </script>
 
 <aside>
+  <Familiars app="ravel" />
   <!-- Which soul is open is chosen in the shell's sidebar; this says how far
        ravel has read it. -->
   <section class="souls">

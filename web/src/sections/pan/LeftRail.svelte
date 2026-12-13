@@ -5,6 +5,7 @@
   // Sets are listed by name only and filed into months and days by the date
   // of their first item; one filter box finds a set of either kind
   // (per goodlux).
+  import Familiars from '../../shared/Familiars.svelte'
   import type { Store, IndexState, Health, Videos } from './api'
   import { hasPhoto, mediaIdIn, callerLine } from './api'
   import { count, day } from './format'
@@ -176,6 +177,7 @@
 {/snippet}
 
 <nav>
+  <Familiars app="pan" />
 
   {#if current}
     <div class="find">

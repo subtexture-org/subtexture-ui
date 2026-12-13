@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Familiars from '../../shared/Familiars.svelte'
   import type { SoulRow, SyncState } from './types'
   import type { LayoutMeta } from './graph'
   import { kitLabel, ago } from './format'
@@ -123,6 +124,7 @@
 </script>
 
 <aside class="rail">
+  <Familiars app="git-lex" />
   <section class="block">
     <!-- Which repo is open is chosen in the shell's sidebar; this row says
          how current its graph is, and syncs it. -->
