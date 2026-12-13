@@ -94,3 +94,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 
 /* Wide content scrolls inside its own box; the page itself never does. */
 .scroll-x { overflow-x: auto; }
+
+/* Every app's own bar, under the subtexture bar: a shade lighter than the
+   page, so the two bars read as two levels. */
+.space header.top { background: var(--paper-tint); min-height: 2rem; }

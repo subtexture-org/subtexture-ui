@@ -1,9 +1,9 @@
 <script lang="ts">
+  import Familiars from '../../shared/Familiars.svelte'
   import type { Soul, Hit, Health } from './api'
   import { count, day, ago, levelName } from './format'
 
   interface Props {
-    souls: Soul[]
     health: Health | null
     current: Soul | null
     query: string
@@ -11,47 +11,11 @@
     truncated: boolean
     searching: boolean
     selected: string | null
-    onpick: (s: Soul) => void
     onsearch: (q: string) => void
     onhit: (h: Hit) => void
   }
-  let { souls, health, current, query, hits, truncated, searching, selected, onpick, onsearch, onhit }: Props =
+  let { health, current, query, hits, truncated, searching, selected, onsearch, onhit }: Props =
     $props()
-
-  // Three groups, because they are three different answers. A soul with an
-  // index can be drawn. A soul without one is real but not processed yet. The
-  // DEMOlishous souls were props for one demo in April 2026 and have no
-  // history of their own; listing them with the others would read as four
-  // colleagues who never said anything.
-  const isDemo = (s: Soul) => s.path.includes('/DEMOlishous/')
-  const groups = $derived([
-    {
-      key: 'indexed',
-      title: 'Indexed',
-      souls: souls.filter((s) => !isDemo(s) && (s.memories ?? 0) > 0).sort((a, b) => (b.memories ?? 0) - (a.memories ?? 0)),
-    },
-    {
-      key: 'pending',
-      title: 'Not indexed yet',
-      souls: souls.filter((s) => !isDemo(s) && (s.memories ?? 0) === 0),
-    },
-    { key: 'demo', title: 'Demo props', souls: souls.filter(isDemo) },
-  ])
-
-  let folded = $state<Record<string, boolean>>(load())
-  function load(): Record<string, boolean> {
-    try {
-      return JSON.parse(localStorage.getItem('ravel.folded') ?? '') ?? { demo: true }
-    } catch {
-      return { demo: true }
-    }
-  }
-  function fold(k: string) {
-    folded = { ...folded, [k]: !folded[k] }
-    try {
-      localStorage.setItem('ravel.folded', JSON.stringify(folded))
-    } catch {}
-  }
 
   function pct(a: number, b: number): string {
     if (!b) return '0%'
@@ -72,26 +36,15 @@
 </script>
 
 <aside>
+  <Familiars app="ravel" />
+  <!-- Which soul is open is chosen in the shell's sidebar; this says how far
+       ravel has read it. -->
   <section class="souls">
-    <h2 class="label">souls {souls.length}</h2>
-    {#each groups as g (g.key)}
-      {#if g.souls.length}
-        <button class="group" onclick={() => fold(g.key)} aria-expanded={!folded[g.key]}>
-          <span>{folded[g.key] ? '▸' : '▾'} {g.title}</span><span>{g.souls.length}</span>
-        </button>
-        {#if !folded[g.key]}
-          <ul>
-            {#each g.souls as s (s.id)}
-              <li>
-                <button
-                  class="soul"
-                  class:on={current?.id === s.id}
-                  disabled={!s.memories}
-                  title={s.index_error ?? s.path}
-                  onclick={() => onpick(s)}
-                >
-                  <span class="name">{s.name}</span>
-                  {#if s.memories}
+    <h2 class="label">memory</h2>
+    {#if current}
+      {@const s = current}
+      <div class="soul" title={s.index_error ?? s.path}>
+                                    {#if s.memories}
                     <span class="sub">{count(s.memories)} memories · {count(s.summaries)} summaries</span>
                     <span class="sub">{day(s.first)} → {day(s.last)}</span>
                   {:else if s.index_error}
@@ -116,13 +69,8 @@
                       {/if}
                     </span>
                   {/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      {/if}
-    {/each}
+      </div>
+    {/if}
   </section>
 
   <section class="find">
@@ -185,22 +133,7 @@
     color: var(--ink-soft);
     margin-bottom: 0.5rem;
   }
-  ul, ol { list-style: none; margin: 0; padding: 0; }
-  .group {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    border: 0;
-    border-bottom: 1px solid var(--rule);
-    padding: 0.35rem 0.1rem;
-    margin-top: 0.3rem;
-    font-size: 0.68rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink-soft);
-    background: none;
-  }
-  .group:hover { background: none; color: var(--ink); }
+  ol { list-style: none; margin: 0; padding: 0; }
   .soul {
     display: flex;
     flex-direction: column;
@@ -211,15 +144,9 @@
     text-align: left;
     background: none;
   }
-  .soul .name { font-family: var(--display); font-size: 1rem; }
-  .soul:hover:not(:disabled) { background: var(--paper-tint); color: var(--ink); }
-  .soul.on, .soul.on:hover { background: var(--sel); color: var(--sel-ink); }
-  .soul.on .sub { color: #bbb; }
-  .soul:disabled { opacity: 0.55; cursor: default; }
   .sub { font-size: 0.72rem; color: var(--ink-faint); line-height: 1.35; }
   .warn { color: var(--warn); }
   .partial { color: var(--warn); }
-  .soul.on .partial { color: #e0b36a; }
   input {
     width: 100%;
     font: inherit;

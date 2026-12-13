@@ -11,6 +11,7 @@
   import SystemSection from './sections/system/SystemSection.svelte'
   import { hashSection, rememberHash, showSection, type SectionId } from './shared/hash'
   import type { Sections } from './shared/sections'
+  import { who, whoFromHash, loadWho } from './shared/who.svelte'
 
   const ORDER: { id: SectionId; title: string; daemon: string }[] = [
     { id: 'pan', title: 'Pan', daemon: 'pand' },
@@ -31,13 +32,20 @@
     if (!up(id) && !opened[id]) {
       // Off, and never opened: show why, without mounting it.
       active = id
-      showSection(id)
+      showSection(id, who.id)
       return
     }
     active = id
     opened[id] = true
-    showSection(id)
+    showSection(id, who.id)
   }
+
+  // A familiar or store chosen in any app's list: every app follows it. The
+  // address moves to it now for the app on screen; the others when next opened.
+  $effect(() => {
+    const id = who.id
+    if (id && active) showSection(active, id)
+  })
 
   async function poll() {
     try {
@@ -52,13 +60,17 @@
 
   onMount(() => {
     rememberHash()
+    who.id = whoFromHash()
     ;(async () => {
-      await poll()
+      await Promise.all([poll(), loadWho()])
+      // Nobody named in the address: the first familiar, alphabetically.
+      if (!who.id) who.id = who.entries.filter((e) => e.kind === 'familiar').map((e) => e.id).sort()[0] ?? null
       const want = hashSection()
       open(want ?? ORDER.find((x) => up(x.id))?.id ?? 'pan')
     })()
     const iv = setInterval(poll, 10000)
-    return () => clearInterval(iv)
+    const wv = setInterval(loadWho, 60000)
+    return () => (clearInterval(iv), clearInterval(wv))
   })
 
   // A section that was off when chosen comes on by itself once its daemon
@@ -69,68 +81,73 @@
 
   $effect(() => {
     const t = ORDER.find((x) => x.id === active)?.title
-    document.title = t ? `${t} · subtexture` : 'subtexture'
+    const w = who.id?.split('/')[1]
+    document.title = [w, t, 'subtexture'].filter(Boolean).join(' · ')
   })
 </script>
 
-{#snippet nav()}
-  <nav class="sections" aria-label="sections">
-    {#each ORDER as s, k (s.id)}
-      {#if k}<span class="sep">|</span>{/if}
-      <button
-        class:on={active === s.id}
-        class:off={health && !up(s.id)}
-        onclick={() => open(s.id)}
-        title={s.id === 'system' ? 'every daemon, from its /health' : health && !up(s.id) ? `${s.daemon} is not answering at ${health[s.id].url}` : `${s.daemon} at ${health?.[s.id]?.url ?? '…'}`}
-      >{s.title}</button>
-    {/each}
-  </nav>
-{/snippet}
+<div class="shell">
+  <header class="stbar">
+    <span class="brand">subtexture</span>
+    <nav class="apps" aria-label="apps">
+      {#each ORDER as s (s.id)}
+        <button
+          class:on={active === s.id}
+          class:off={health && !up(s.id)}
+          onclick={() => open(s.id)}
+          title={s.id === 'system' ? 'every daemon, from its /health' : health && !up(s.id) ? `${s.daemon} is not answering at ${health[s.id].url}` : `${s.daemon} at ${health?.[s.id]?.url ?? '…'}`}
+        >{s.title}</button>
+      {/each}
+    </nav>
+    {#if who.id}<span class="who" title={who.id}>{who.id.split('/')[1]}</span>{/if}
+  </header>
 
-{#if opened.pan}
-  <div class="sec" class:hidden={active !== 'pan'}><PanSection active={active === 'pan'} {nav} /></div>
-{/if}
-{#if opened.ravel}
-  <div class="sec" class:hidden={active !== 'ravel'}><RavelSection active={active === 'ravel'} {nav} /></div>
-{/if}
-{#if opened.gitlex}
-  <div class="sec" class:hidden={active !== 'gitlex'}><GitlexSection active={active === 'gitlex'} {nav} /></div>
-{/if}
+  <div class="space">
+    {#if opened.pan}
+      <div class="sec" class:hidden={active !== 'pan'}><PanSection active={active === 'pan'} /></div>
+    {/if}
+    {#if opened.ravel}
+      <div class="sec" class:hidden={active !== 'ravel'}><RavelSection active={active === 'ravel'} /></div>
+    {/if}
+    {#if opened.gitlex}
+      <div class="sec" class:hidden={active !== 'gitlex'}><GitlexSection active={active === 'gitlex'} /></div>
+    {/if}
+    {#if opened.system}
+      <div class="sec" class:hidden={active !== 'system'}><SystemSection active={active === 'system'} /></div>
+    {/if}
 
-{#if opened.system}
-  <div class="sec" class:hidden={active !== 'system'}><SystemSection active={active === 'system'} {nav} /></div>
-{/if}
-
-{#if active && !opened[active]}
-  {@const s = ORDER.find((x) => x.id === active)!}
-  <div class="off-page">
-    <header class="top"><span class="brand">subtexture</span>{@render nav()}</header>
-    <div class="why">
-      {#if !health}
-        <p>{healthError ? `subtexture-ui's own server is not answering: ${healthError}` : 'asking the daemons…'}</p>
-      {:else if s.id !== 'system'}
-        {@const d = health[s.id]}
-        <h2>{s.title} is switched off</h2>
-        <p><code>{s.daemon}</code> is not answering at <code>{d.url}</code>.</p>
-        {#if d.error}<p class="err">{d.error}</p>{/if}
-        <p class="dim">The section switches on by itself once {s.daemon} answers; this page asks every 10 seconds.</p>
-      {/if}
-    </div>
+    {#if active && !opened[active]}
+      {@const s = ORDER.find((x) => x.id === active)!}
+      <div class="why">
+        {#if !health}
+          <p>{healthError ? `subtexture-ui's own server is not answering: ${healthError}` : 'asking the daemons…'}</p>
+        {:else if s.id !== 'system'}
+          {@const d = health[s.id]}
+          <h2>{s.title} is switched off</h2>
+          <p><code>{s.daemon}</code> is not answering at <code>{d.url}</code>.</p>
+          {#if d.error}<p class="err">{d.error}</p>{/if}
+          <p class="dim">The app switches on by itself once {s.daemon} answers; this page asks every 10 seconds.</p>
+        {/if}
+      </div>
+    {/if}
   </div>
-{/if}
+</div>
 
 <style>
+  /* The subtexture bar across the top, the familiars down the left, and
+     the application space: each app draws its own bar and panels in it. */
+  .shell { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  .stbar { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.9rem; border-bottom: 1px solid var(--rule-strong); background: var(--paper); }
+  .brand { font-family: var(--display); font-size: 1.05rem; letter-spacing: 0.04em; }
+  .who { margin-left: auto; font-family: var(--display); font-size: 1.05rem; color: var(--sel-ink); }
+  nav.apps { display: flex; gap: 0.35rem; padding-left: 1rem; border-left: 1px solid var(--rule-strong); }
+  nav.apps button { font-family: var(--display); font-size: 0.88rem; padding: 0.15rem 0.75rem; color: var(--ink-soft); background: none; border: 1px solid var(--rule-strong); border-radius: 3px; }
+  nav.apps button:hover { color: var(--ink); border-color: var(--ink-faint); }
+  nav.apps button.on { color: var(--sel-ink); background: var(--sel); border-color: var(--ink-soft); }
+  nav.apps button.off { text-decoration: line-through; color: var(--rule-strong); }
+  .space { min-width: 0; min-height: 0; position: relative; }
+  .sec { height: 100%; }
   .sec.hidden { display: none; }
-  nav.sections { display: flex; gap: 0.35rem; align-items: baseline; margin-left: auto; white-space: nowrap; }
-  nav.sections button { border: 0; background: none; padding: 0; font-family: var(--display); font-size: 0.95rem; color: var(--ink-faint); }
-  nav.sections button:hover:not(:disabled) { background: none; color: var(--ink); }
-  nav.sections button.on { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-  nav.sections button.off { text-decoration: line-through; color: var(--rule); }
-  nav.sections button.off.on { color: var(--ink-faint); }
-  .sep { color: var(--rule); }
-  .off-page { height: 100vh; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: baseline; gap: 0.9rem; padding: 0.45rem 0.9rem; border-bottom: 1px solid var(--rule-strong); }
-  .brand { font-family: var(--display); font-size: 1.05rem; }
   .why { padding: 3rem 2rem; max-width: 46rem; }
   .why h2 { margin-bottom: 1rem; }
   .why p { margin: 0.5rem 0; }

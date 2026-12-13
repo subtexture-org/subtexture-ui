@@ -33,7 +33,7 @@
     trouble: string[]
   }
 
-  let { active, nav }: SectionProps = $props()
+  let { active }: SectionProps = $props()
   let rows = $state<Row[] | null>(null)
   let error = $state<string | null>(null)
   let asked = $state<Date | null>(null)
@@ -95,11 +95,9 @@
 
 <div class="page">
   <header class="top">
-    <span class="brand">system</span>
     {#if rows}
       <span class="meta">{upCount} of {rows.length} daemons answering{asked ? ` · asked ${asked.toLocaleTimeString()}` : ''}</span>
     {/if}
-    {@render nav()}
   </header>
 
   <main>
@@ -176,9 +174,8 @@
 </div>
 
 <style>
-  .page { display: flex; flex-direction: column; height: 100vh; }
+  .page { display: flex; flex-direction: column; height: 100%; }
   .top { display: flex; align-items: baseline; gap: 0.9rem; padding: 0.45rem 0.9rem; border-bottom: 1px solid var(--rule-strong); white-space: nowrap; overflow: hidden; }
-  .brand { font-family: var(--display); font-size: 1.05rem; }
   .meta { font-size: 0.75rem; color: var(--ink-faint); }
   main { overflow: auto; padding: 1rem 0.9rem 2rem; }
   .state { padding: 1rem; color: var(--ink-soft); }

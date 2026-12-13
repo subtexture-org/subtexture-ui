@@ -2,7 +2,8 @@
   // The Pan section: look through a Pan store fast, and rate it from the
   // keyboard. Ported from pan-ui's Library; the Lab and Config stay out
   // (per goodlux). Talks only to /api/pan, which talks only to pand.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { who } from '../../shared/who.svelte'
   import LeftRail from './LeftRail.svelte'
   import Grid from './Grid.svelte'
   import Loupe from './Loupe.svelte'
@@ -23,7 +24,7 @@
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
   import type { SectionProps } from '../../shared/sections'
 
-  let { active, nav }: SectionProps = $props()
+  let { active }: SectionProps = $props()
 
   let stores = $state<Store[]>([])
   let storesError = $state<string | null>(null)
@@ -702,6 +703,26 @@
 
   const queue = $derived(health?.queue)
 
+  // Follow the familiar chosen in the shell's sidebar. One with no Pan store
+  // leaves the stage empty, with a line saying so.
+  let storesReady = $state(false)
+  $effect(() => {
+    const id = who.id
+    if (!storesReady) return
+    untrack(() => {
+      if (current?.id === id) return
+      const s = stores.find((x) => x.id === id)
+      if (s) openStore(s)
+      else {
+        clearTimeout(indexTimer)
+        current = null
+        index = null
+        loaded = null
+        videos = null
+      }
+    })
+  })
+
   onMount(() => {
     const poll = async () => {
       try {
@@ -720,8 +741,9 @@
         return
       }
       const [s, t, i] = readHash()
-      const want = stores.find((x) => x.id === s) ?? stores.find((x) => (x.images ?? 0) > 0)
+      const want = stores.find((x) => x.id === (s ?? who.id))
       if (want) openStore(want, want.id === s ? t : null, want.id === s ? i : null)
+      storesReady = true
     })()
     return () => {
       clearInterval(iv)
@@ -740,9 +762,7 @@
   class:film-edge={filmEdge}
 >
   <header class="top">
-    <span class="brand">pan</span>
     {#if current}
-      <span class="storename">{current.name}</span>
       {#if kind === 'videos'}
         <span class="setname">{vset ?? 'All videos'}</span>
         {#if vset}<Copy text={vset} type="VideoSet" />{/if}
@@ -809,17 +829,19 @@
       title="how strongly the text overlay shows: {Math.round(text.opacity * 100)}%"
       aria-label="text overlay strength"
     />
-    {@render nav()}
   </header>
 
     <button class="edge edge-left" onclick={() => setPanels({ left: !panels.left })} title="{panels.left ? 'hide' : 'show'} the left panel (Tab: both sides)">
       {panels.left ? '◂' : '▸'}
     </button>
     <div class="left">
-      <LeftRail {stores} {current} {index} {set} {health} onstore={(s) => openStore(s)} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
+      <LeftRail {current} {index} {set} {health} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
     </div>
 
     <main>
+      {#if storesReady && !current && who.id}
+        <p class="state">{who.id.split('/')[1]} has no Pan store.</p>
+      {/if}
       {#if loaded && kind === 'photos'}
         <FilterBar {filter} shown={images?.ids.length ?? 0} total={loaded.ids.length} onchange={setFilter} />
       {/if}
@@ -902,7 +924,7 @@
     display: grid;
     grid-template-columns: var(--edge) var(--left) 1fr var(--right) var(--edge);
     grid-template-rows: auto 1fr var(--film) 0;
-    height: 100vh;
+    height: 100%;
   }
   .page.no-left { --left: 0px; }
   .page.no-right { --right: 0px; }
@@ -918,7 +940,6 @@
     white-space: nowrap;
     overflow: hidden;
   }
-  .brand, .storename { font-family: var(--display); font-size: 1.05rem; }
   .setname { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
   .meta { font-size: 0.75rem; color: var(--ink-soft); }
   .segbtn { font-size: 0.72rem; padding: 0.12rem 0.5rem; white-space: nowrap; }

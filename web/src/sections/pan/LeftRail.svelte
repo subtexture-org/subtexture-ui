@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The left rail: the stores pand holds, then the open store's photos and
+  // The left rail: the open store's photos and
   // videos, each with its own sets (per goodlux: two kinds of set
   // because they behave differently), and at the foot what the keys do.
   // Sets are listed by name only and filed into months and days by the date
   // of their first item; one filter box finds a set of either kind
   // (per goodlux).
+  import Familiars from '../../shared/Familiars.svelte'
   import type { Store, IndexState, Health, Videos } from './api'
   import { hasPhoto, mediaIdIn, callerLine } from './api'
   import { count, day } from './format'
@@ -12,12 +13,10 @@
   import Keys from './Keys.svelte'
 
   interface Props {
-    stores: Store[]
     current: Store | null
     index: IndexState | null
     set: string | null
     health: Health | null
-    onstore: (s: Store) => void
     onset: (set: string | null) => void
     /** Which kind is open, and the open video set. */
     kind: 'photos' | 'videos'
@@ -29,7 +28,7 @@
     onfindphoto: (id: string) => void
     onfindvideo: (id: string) => void
   }
-  let { stores, current, index, set, health, onstore, onset, kind, videos, videosError, vset, onvset, onfindphoto, onfindvideo }: Props = $props()
+  let { current, index, set, health, onset, kind, videos, videosError, vset, onvset, onfindphoto, onfindvideo }: Props = $props()
 
   /** A set, either kind, as the rail lists it. */
   interface Row { id: string; count: number; first: number }
@@ -178,18 +177,7 @@
 {/snippet}
 
 <nav>
-  <Section key="stores" title="stores" aside={count(stores.length)}>
-    <ul class="stores">
-      {#each stores as s (s.id)}
-        <li>
-          <button class:on={current?.id === s.id} disabled={!s.images} onclick={() => onstore(s)}>
-            <span class="name">{s.name}</span>
-            <span class="n">{count(s.images)}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </Section>
+  <Familiars app="pan" />
 
   {#if current}
     <div class="find">
