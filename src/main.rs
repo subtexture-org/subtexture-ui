@@ -1,7 +1,7 @@
 //! subtexture-ui — one window onto subtexture.
 //!
-//! Three sections, one per daemon: Pan (`pand`), ravel (`raveld`) and
-//! git-lex (`gitlexd`), and a fourth, System, that reads every daemon's
+//! One section per daemon: Pan (`pand`), ravel (`raveld`), git-lex
+//! (`gitlexd`) and horae (`horaed`), and System, which reads every daemon's
 //! `/health` and nothing else. Each section talks only to its own daemon, only over
 //! HTTP, and never to another section; `build.rs` refuses a build that
 //! breaks that (per goodlux). A section whose daemon is not running
@@ -11,6 +11,7 @@
 //! says which daemons answer, and serves the page.
 
 mod gitlex;
+mod horae;
 mod pan;
 mod ravel;
 mod shared;
@@ -50,6 +51,10 @@ struct Args {
     #[arg(long, default_value = gitlex::DEFAULT_URL)]
     gitlexd: String,
 
+    /// Where `horaed` listens.
+    #[arg(long, default_value = horae::DEFAULT_URL)]
+    horaed: String,
+
     /// Where syrinx listens. The sidebar's list of familiars and stores
     /// comes from it.
     #[arg(long, default_value = who::DEFAULT_URL)]
@@ -74,6 +79,7 @@ struct Shell {
     pan: Arc<pan::PanState>,
     ravel: Arc<ravel::RavelState>,
     gitlex: Arc<gitlex::GitlexState>,
+    horae: Arc<horae::HoraeState>,
     system: Arc<system::SystemState>,
     who: Arc<who::WhoState>,
     web_dir: PathBuf,
@@ -96,7 +102,8 @@ async fn main() {
         pan: pan::PanState::start(&args.pand, data.join("pan"), Arc::clone(&identity)),
         ravel: ravel::RavelState::start(&args.raveld),
         gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
-        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd)),
+        horae: horae::HoraeState::start(&args.horaed),
+        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd, &args.horaed)),
         who: who::WhoState::start(&args.syrinx),
         web_dir: web_dir.clone(),
     });
@@ -109,6 +116,7 @@ async fn main() {
         .nest("/api/pan", pan::router(Arc::clone(&shell.pan)))
         .nest("/api/ravel", ravel::router(Arc::clone(&shell.ravel)))
         .nest("/api/gitlex", gitlex::router(Arc::clone(&shell.gitlex)))
+        .nest("/api/horae", horae::router(Arc::clone(&shell.horae)))
         .nest("/api/system", system::router(Arc::clone(&shell.system)))
         .nest("/api/who", who::router(Arc::clone(&shell.who)));
 
@@ -126,7 +134,7 @@ async fn main() {
     let url = format!("http://{addr}");
     println!("subtexture-ui listening on {url}");
     println!("Frontend served from {}", web_dir.display());
-    println!("pand {}  ·  raveld {}  ·  gitlexd {}", args.pand, args.raveld, args.gitlexd);
+    println!("pand {}  ·  raveld {}  ·  gitlexd {}  ·  horaed {}", args.pand, args.raveld, args.gitlexd, args.horaed);
     println!("Caches and Pan's save queue in {}", data.display());
     let waiting = shell.pan.waiting();
     if waiting > 0 {
@@ -161,8 +169,8 @@ fn default_web_dir() -> PathBuf {
 /// Which daemons answer. The page switches a section off when its daemon
 /// does not, and says which address it tried.
 async fn api_sections(State(s): S) -> Response {
-    let (pan, ravel, gitlex) = tokio::join!(s.pan.health(), s.ravel.health(), s.gitlex.health());
-    Json(json!({ "pan": pan, "ravel": ravel, "gitlex": gitlex })).into_response()
+    let (pan, ravel, gitlex, horae) = tokio::join!(s.pan.health(), s.ravel.health(), s.gitlex.health(), s.horae.health());
+    Json(json!({ "pan": pan, "ravel": ravel, "gitlex": gitlex, "horae": horae })).into_response()
 }
 
 /// The page and its files keep the same names from build to build, so the
