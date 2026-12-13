@@ -2,6 +2,8 @@
   // The git-lex section: every repo gitlexd holds, and the whole-repo spiral
   // of each. Ported from git-lex-ui. Talks only to /api/gitlex, which talks
   // only to gitlexd.
+  import Edge from '../../shared/Edge.svelte'
+  import { sides, toggleSides } from '../../shared/sides.svelte'
   import { api } from './api'
   import type { SoulsResponse, SoulRow } from './types'
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
@@ -234,9 +236,24 @@
     })
   })
 
-  // The stage sizes itself on window resize; a section shown again after
-  // being hidden has to be told.
+  // Tab puts both side panels away or brings them back, as in every
+  // section.
+  function onkey(e: KeyboardEvent) {
+    if (!active) return
+    const t = e.target as HTMLElement
+    if (t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA') return
+    if (e.key === 'Tab' && !(e.metaKey || e.ctrlKey || e.altKey)) {
+      e.preventDefault()
+      toggleSides()
+    }
+  }
+
+  // The stage sizes itself on window resize, so it has to be told when the
+  // section is shown again after being hidden, or a side panel comes or
+  // goes.
   $effect(() => {
+    void sides.left
+    void sides.right
     if (active) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
   })
 
@@ -346,7 +363,9 @@
   function onReady(_r: GraphRenderer) { /* renderer owned by the stage */ }
 </script>
 
-<div class="app">
+<svelte:window onkeydown={onkey} />
+
+<div class="app" class:no-left={!sides.left} class:no-right={!sides.right}>
   <header class="top">
     {#if current}
       <span class="path" title={current.path}>{current.path}</span>
@@ -364,6 +383,8 @@
 
   {#if error}<div class="err">{error}</div>{/if}
 
+  <Edge side="left" />
+  <div class="left slot">
   <LeftRail
     {current}
     {busy}
@@ -385,6 +406,7 @@
     onlypredicate={onlyPredicate}
     onallpredicates={allPredicates}
   />
+  </div>
 
   <Stage
     {meta}
@@ -403,6 +425,7 @@
     problem={layoutErr}
   />
 
+  <div class="right slot">
   <Inspector
     repoId={current?.id ?? null}
     {meta}
@@ -412,6 +435,8 @@
     {docFile}
     {docLoading}
   />
+  </div>
+  <Edge side="right" />
 </div>
 
 <style>
@@ -420,14 +445,21 @@
      changes — a control you have to re-find is a control you stop using. */
   .app {
     display: grid;
-    grid-template-columns: 15rem 1fr 26rem;
+    --left: var(--left-w);
+    --right: 26rem;
+    grid-template-columns: var(--edge-w) var(--left) 1fr var(--right) var(--edge-w);
     grid-template-rows: auto 1fr;
     grid-template-areas:
-      "top   top   top"
-      "left  stage right";
+      "top top  top   top   top"
+      ".   left stage right .";
     height: 100%;
     overflow: hidden;
   }
+
+  .app.no-left { --left: 0px; }
+  .app.no-right { --right: 0px; }
+  .left { grid-area: left; }
+  .right { grid-area: right; }
 
   .top {
     grid-area: top;

@@ -98,3 +98,27 @@ button:disabled { opacity: 0.35; cursor: default; }
 /* Every app's own bar, under the subtexture bar: a shade lighter than the
    page, so the two bars read as two levels. */
 .space header.top { background: var(--paper-tint); min-height: 2rem; }
+
+/* Every section's page is five columns: an edge strip, the left panel, the
+   stage, the right panel, an edge strip. The left panel and the strips are
+   the same width everywhere, so switching apps never moves the stage. A
+   panel put away is a column of width 0; it stays in the page, so a typed
+   filter or a scroll position survives hiding it. */
+:root {
+  --left-w: 16rem;
+  --edge-w: 12px;
+}
+.space .edge {
+  border: 0;
+  padding: 0;
+  background: var(--paper-tint);
+  color: var(--ink-faint);
+  font-size: 0.6rem;
+  line-height: 1;
+}
+.space .edge:hover:not(:disabled) { background: var(--rule); color: var(--ink); }
+.space .edge-left { grid-column: 1; grid-row: 2 / -1; border-right: 1px solid var(--rule); }
+.space .edge-right { grid-column: 5; grid-row: 2 / -1; border-left: 1px solid var(--rule); }
+/* A side panel's slot: whatever the section puts in it fills it. */
+.space .slot { min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.space .slot > * { flex: 1; min-height: 0; }
