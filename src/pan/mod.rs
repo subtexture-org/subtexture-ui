@@ -60,6 +60,18 @@ struct Slot {
     /// (found: ten marks made 4 s into a rebuild came back as
     /// one).
     during: HashMap<String, Mark>,
+    /// New images pand had no record date for when they were looked up
+    /// (still being written), with the marks pand gave for them: looked up
+    /// again on the next poll.
+    unseen: HashMap<String, (u8, i8)>,
+    /// New images whose date could not be read: counted in `undated` once,
+    /// and not looked up again until the next full build.
+    unlisted: HashSet<String>,
+    /// pand's image count for the store at the last poll. pand's count and
+    /// the index's need not agree (pand leaves out some records the index
+    /// lists), so the two are never compared; only pand's count falling
+    /// from one poll to the next says images were taken away.
+    counted: Option<u64>,
 }
 
 impl Slot {
@@ -79,6 +91,14 @@ fn reading(s: &PanState, store: &str, begin: bool) {
     let mut slots = s.slots.lock().unwrap();
     let slot = slots.entry(store.to_string()).or_default();
     if begin { slot.begin_read() } else { slot.end_read() }
+}
+
+/// Mark a store as being built, unless it already is. Every full build
+/// goes through this, so two never run at once for the same store.
+fn claim(s: &PanState, store: &str) -> bool {
+    let mut slots = s.slots.lock().unwrap();
+    let slot = slots.entry(store.to_string()).or_default();
+    !std::mem::replace(&mut slot.building, true)
 }
 
 type S = State<Arc<PanState>>;
@@ -154,12 +174,13 @@ fn cache_path(s: &PanState, store: &str) -> PathBuf {
 /// pand is asked anyway, because the copy may be days old.
 fn ensure(s: &Arc<PanState>, store: &str) {
     {
-        let mut slots = s.slots.lock().unwrap();
-        let slot = slots.entry(store.to_string()).or_default();
-        if slot.building || slot.index.is_some() {
+        let slots = s.slots.lock().unwrap();
+        if slots.get(store).is_some_and(|x| x.index.is_some()) {
             return;
         }
-        slot.building = true;
+    }
+    if !claim(s, store) {
+        return;
     }
     let s = Arc::clone(s);
     let store = store.to_string();
@@ -177,14 +198,10 @@ fn ensure(s: &Arc<PanState>, store: &str) {
     });
 }
 
-/// Ask pand for a fresh index and swap it in.
+/// Ask pand for a fresh index and swap it in. The caller has claimed the
+/// store (`claim`).
 async fn rebuild(s: Arc<PanState>, store: String) {
-    {
-        let mut slots = s.slots.lock().unwrap();
-        let slot = slots.entry(store.clone()).or_default();
-        slot.building = true;
-        slot.begin_read();
-    }
+    reading(&s, &store, true);
     // Start the changes clock before the listing is read, so a mark made
     // while it is being read comes in on the next poll instead of being
     // lost between the two. Seeing a change twice does no harm.
@@ -232,6 +249,8 @@ fn install(s: &PanState, store: &str, mut ix: Index, still_building: bool) {
     slot.index = Some(Arc::new(RwLock::new(ix)));
     slot.building = still_building;
     slot.error = None;
+    slot.unseen.clear();
+    slot.unlisted.clear();
 }
 
 fn apply(ix: &mut Index, id: &str, m: Mark) {
@@ -245,12 +264,12 @@ fn apply(ix: &mut Index, id: &str, m: Mark) {
     }
 }
 
-/// Every minute, compare each open store's image count with pand's, and
-/// rebuild the index of any store that has changed. New images arrive all
-/// the time (Horae delivers them); this is how they show up. Every other
-/// open store asks pand which images changed since last time, so ratings
-/// and flags set anywhere else (the pan command, another client) show up
-/// too.
+/// Every minute, ask pand which images of each open store changed since
+/// last time. That list carries new images too (Horae delivers them all
+/// the time), and ratings and flags set anywhere else (the pan command,
+/// another client), so both show up without reading the whole store again.
+/// A store whose image count falls between polls has lost images, which no
+/// changes list reports: that one is built again in full.
 async fn watch(s: Arc<PanState>) {
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -264,28 +283,27 @@ async fn watch(s: Arc<PanState>) {
                     .collect()
             })
             .unwrap_or_default();
-        let stale: Vec<String> = {
-            let slots = s.slots.lock().unwrap();
-            slots
-                .iter()
-                .filter(|(_, slot)| !slot.building)
-                .filter_map(|(store, slot)| {
-                    let ix = slot.index.as_ref()?.read().unwrap();
-                    let have = (ix.ids.len() + ix.undated) as u64;
-                    (counts.get(store).is_some_and(|&n| n != have)).then(|| store.clone())
-                })
-                .collect()
-        };
-        let fresh: Vec<(String, String)> = {
-            let slots = s.slots.lock().unwrap();
-            slots
-                .iter()
-                .filter(|(store, slot)| !slot.building && slot.index.is_some() && !stale.contains(store))
-                .filter_map(|(store, slot)| Some((store.clone(), slot.since.clone()?)))
-                .collect()
-        };
-        for store in stale {
-            rebuild(Arc::clone(&s), store).await;
+        let mut shrunk = Vec::new();
+        let mut fresh = Vec::new();
+        {
+            let mut slots = s.slots.lock().unwrap();
+            for (store, slot) in slots.iter_mut().filter(|(_, x)| !x.building && x.index.is_some()) {
+                let n = counts.get(store).copied();
+                let fell = matches!((slot.counted, n), (Some(was), Some(now)) if now < was);
+                if n.is_some() {
+                    slot.counted = n;
+                }
+                match &slot.since {
+                    _ if fell => shrunk.push(store.clone()),
+                    Some(since) => fresh.push((store.clone(), since.clone())),
+                    None => shrunk.push(store.clone()),
+                }
+            }
+        }
+        for store in shrunk {
+            if claim(&s, &store) {
+                rebuild(Arc::clone(&s), store).await;
+            }
         }
         for (store, since) in fresh {
             take_changes(&s, &store, &since).await;
@@ -294,30 +312,35 @@ async fn watch(s: Arc<PanState>) {
 }
 
 /// Lay pand's changed marks into the index, under the marks still waiting
-/// to save (those are newer). `built` moves on only if something differs,
-/// which is what tells an open page to reload. An image the index has never
-/// seen means the listing itself is out of date: rebuild.
+/// to save (those are newer). An image the index has never seen is a new
+/// one: only those are looked up, and laid in. `built` moves on only if
+/// something differs, which is what tells an open page to reload.
 async fn take_changes(s: &Arc<PanState>, store: &str, since: &str) {
     reading(s, store, true);
     let answer = s.pand.changed(store, since).await;
     // Marks made while pand was answering win over its answer, as do marks
     // it has not been handed yet.
-    let (slot, mut pending) = {
+    let (slot, mut pending, retry, unlisted) = {
         let mut slots = s.slots.lock().unwrap();
         let x = slots.entry(store.to_string()).or_default();
         let during: HashSet<String> = x.during.keys().cloned().collect();
         x.end_read();
-        (x.index.clone(), during)
+        (x.index.clone(), during, std::mem::take(&mut x.unseen), x.unlisted.clone())
     };
-    let (Ok((rows, snapshot)), Some(slot)) = (answer, slot) else { return };
+    let (Ok((rows, snapshot)), Some(slot)) = (answer, slot) else {
+        s.slots.lock().unwrap().entry(store.to_string()).or_default().unseen.extend(retry);
+        return;
+    };
     pending.extend(s.queue.pending_for(store).into_iter().map(|(id, _)| id));
-    let mut unknown = false;
+    let mut new: HashMap<String, (u8, i8)> = retry;
     {
         let mut ix = slot.write().unwrap();
         let mut moved = false;
         for (id, rating, flag) in rows {
             let Some(&p) = ix.pos.get(&id) else {
-                unknown = true;
+                if !unlisted.contains(&id) {
+                    new.insert(id, (rating, flag));
+                }
                 continue;
             };
             let p = p as usize;
@@ -328,16 +351,62 @@ async fn take_changes(s: &Arc<PanState>, store: &str, since: &str) {
             ix.flag[p] = flag;
             moved = true;
         }
+        new.retain(|id, _| !ix.pos.contains_key(id));
         if moved {
             ix.built = chrono::Utc::now().to_rfc3339();
         }
     }
-    if let Some(slot) = s.slots.lock().unwrap().get_mut(store) {
-        slot.since = Some(snapshot);
+    if let Some(x) = s.slots.lock().unwrap().get_mut(store) {
+        x.since = Some(snapshot);
     }
-    if unknown {
-        rebuild(Arc::clone(s), store.to_string()).await;
+    if !new.is_empty() {
+        take_new(s, store, &slot, new).await;
     }
+}
+
+/// Look up the images a changes list named that the index has never seen,
+/// and lay them in. Only those images are asked about, never the whole
+/// store.
+async fn take_new(s: &Arc<PanState>, store: &str, slot: &Arc<RwLock<Index>>, new: HashMap<String, (u8, i8)>) {
+    let ids: Vec<String> = new.keys().cloned().collect();
+    let (mut fresh, missing) = match Index::build_for(&s.pand, store, &ids).await {
+        Ok(x) => x,
+        Err(_) => {
+            s.slots.lock().unwrap().entry(store.to_string()).or_default().unseen.extend(new);
+            return;
+        }
+    };
+    for (p, id) in fresh.ids.iter().enumerate() {
+        if let Some(&(rating, flag)) = new.get(id) {
+            fresh.rating[p] = rating;
+            fresh.flag[p] = flag;
+        }
+    }
+    let listed: HashSet<&String> = fresh.ids.iter().collect();
+    let missing_set: HashSet<&String> = missing.iter().collect();
+    let undated: Vec<String> =
+        ids.iter().filter(|id| !listed.contains(id) && !missing_set.contains(id)).cloned().collect();
+    let mut slots = s.slots.lock().unwrap();
+    let x = slots.entry(store.to_string()).or_default();
+    // A full build swapped in while pand was answering already has these.
+    if x.building || !x.index.as_ref().is_some_and(|i| Arc::ptr_eq(i, slot)) {
+        return;
+    }
+    let mut ix = slot.write().unwrap();
+    let added = !fresh.ids.is_empty() || fresh.undated > 0;
+    ix.add(fresh);
+    for (id, m) in s.queue.pending_for(store) {
+        apply(&mut ix, &id, m);
+    }
+    for (id, m) in &x.during {
+        apply(&mut ix, id, *m);
+    }
+    if added {
+        ix.built = chrono::Utc::now().to_rfc3339();
+    }
+    drop(ix);
+    x.unseen.extend(missing.into_iter().filter_map(|id| new.get(&id).map(|&m| (id, m))));
+    x.unlisted.extend(undated);
 }
 
 // --------------------------------------------------------------------- api
@@ -568,8 +637,7 @@ async fn api_rebuild(State(s): S, AxPath((org, store)): AxPath<(String, String)>
     if let Err(r) = check_store(&store) {
         return r;
     }
-    let busy = s.slots.lock().unwrap().get(&store).is_some_and(|x| x.building);
-    if !busy {
+    if claim(&s, &store) {
         tokio::spawn(rebuild(Arc::clone(&s), store));
     }
     Json(json!({ "ok": true })).into_response()
