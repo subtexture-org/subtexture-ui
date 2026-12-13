@@ -61,8 +61,9 @@ struct Slot {
     /// one).
     during: HashMap<String, Mark>,
     /// New images pand had no record date for when they were looked up
-    /// (still being written): looked up again on the next poll.
-    unseen: HashSet<String>,
+    /// (still being written), with the marks pand gave for them: looked up
+    /// again on the next poll.
+    unseen: HashMap<String, (u8, i8)>,
     /// New images whose date could not be read: counted in `undated` once,
     /// and not looked up again until the next full build.
     unlisted: HashSet<String>,
@@ -331,7 +332,7 @@ async fn take_changes(s: &Arc<PanState>, store: &str, since: &str) {
         return;
     };
     pending.extend(s.queue.pending_for(store).into_iter().map(|(id, _)| id));
-    let mut new: HashMap<String, (u8, i8)> = retry.into_iter().map(|id| (id, (0, 0))).collect();
+    let mut new: HashMap<String, (u8, i8)> = retry;
     {
         let mut ix = slot.write().unwrap();
         let mut moved = false;
@@ -371,7 +372,7 @@ async fn take_new(s: &Arc<PanState>, store: &str, slot: &Arc<RwLock<Index>>, new
     let (mut fresh, missing) = match Index::build_for(&s.pand, store, &ids).await {
         Ok(x) => x,
         Err(_) => {
-            s.slots.lock().unwrap().entry(store.to_string()).or_default().unseen.extend(ids);
+            s.slots.lock().unwrap().entry(store.to_string()).or_default().unseen.extend(new);
             return;
         }
     };
@@ -404,7 +405,7 @@ async fn take_new(s: &Arc<PanState>, store: &str, slot: &Arc<RwLock<Index>>, new
         ix.built = chrono::Utc::now().to_rfc3339();
     }
     drop(ix);
-    x.unseen.extend(missing);
+    x.unseen.extend(missing.into_iter().filter_map(|id| new.get(&id).map(|&m| (id, m))));
     x.unlisted.extend(undated);
 }
 
