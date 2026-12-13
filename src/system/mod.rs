@@ -1,0 +1,349 @@
+//! The System section: every subtexture daemon on one page, read from each
+//! one's own `/health`.
+//!
+//! For each daemon: whether it answers and how fast, its version, its auth
+//! mode, how long it has been up, what it did in the last two hours
+//! (`last2h`, the activity window the daemons share: 24 buckets of five
+//! minutes, processed and failed), and the last answer it had from the
+//! daemons and servers it depends on (`upstreamLastAnswer`). It only reads
+//! `/health`, so it needs no grant and cannot change anything.
+//!
+//! The daemons do not all send every field yet; a missing one is shown as
+//! missing, never as zero.
+
+use axum::{Json, Router, extract::State, response::IntoResponse, routing::get};
+use serde::Serialize;
+use serde_json::Value;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// One daemon this page asks: its name, where it listens and its health route.
+#[derive(Clone)]
+pub struct Daemon {
+    pub name: &'static str,
+    pub what: &'static str,
+    pub url: String,
+    pub health: &'static str,
+}
+
+/// The daemons the page asks, in the order shown. pand, raveld and gitlexd
+/// come from the command line like the other sections'; the rest listen at
+/// their usual addresses.
+pub fn daemons(pand: &str, raveld: &str, gitlexd: &str, horaed: &str) -> Vec<Daemon> {
+    let d = |name, what, url: &str, health| Daemon { name, what, url: url.trim_end_matches('/').to_string(), health };
+    vec![
+        d("pand", "images, captions, embeddings", pand, "/pan/health"),
+        d("punctumd", "taste trials", "http://127.0.0.1:7406", "/punctum/health"),
+        d("syrinx", "queries across stores", "http://127.0.0.1:7405", "/syrinx/health"),
+        d("raveld", "transcripts and memory", raveld, "/ravel/health"),
+        d("gitlexd", "soul graphs", gitlexd, "/git-lex/health"),
+        d("horae", "render queue", horaed, "/horae/health"),
+        d("iris", "the door to the image models", "http://127.0.0.1:1215", "/iris/health"),
+        d("arke", "render servers", "http://127.0.0.1:1216", "/health"),
+        d("copia", "image sets", "http://127.0.0.1:8882", "/copia/health"),
+    ]
+}
+
+pub struct SystemState {
+    http: reqwest::Client,
+    daemons: Vec<Daemon>,
+}
+
+impl SystemState {
+    pub fn start(daemons: Vec<Daemon>) -> Arc<Self> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(1))
+            .timeout(Duration::from_secs(4))
+            .build()
+            .expect("http client");
+        Arc::new(SystemState { http, daemons })
+    }
+}
+
+pub fn router(state: Arc<SystemState>) -> Router {
+    Router::new().route("/", get(api_system)).with_state(state)
+}
+
+/// What one daemon said, cut to what the page shows.
+#[derive(Serialize, Debug, Default)]
+pub struct Row {
+    pub name: String,
+    pub what: String,
+    pub url: String,
+    pub up: bool,
+    /// How long `/health` took to answer, in milliseconds.
+    pub ms: Option<u64>,
+    pub error: Option<String>,
+    pub version: Option<String>,
+    /// `permissive`, `enforced`, or None when the daemon does not say.
+    pub auth_mode: Option<String>,
+    pub uptime_secs: Option<u64>,
+    pub started_at: Option<String>,
+    /// The whole last two hours; None when the daemon sends no `last2h`.
+    pub last2h: Option<Activity>,
+    /// The same, by kind of work, where the daemon splits it.
+    pub kinds: Vec<Kind>,
+    /// The last answer from each thing this daemon depends on.
+    pub upstream: Vec<Upstream>,
+    /// The daemon's own verdict on itself (`ok`), when it gives one. A daemon
+    /// that answers but says false is up and in trouble, not down.
+    pub ok: Option<bool>,
+    /// What it names as the trouble: iris's `down`, raveld's `failing`.
+    pub trouble: Vec<String>,
+}
+
+#[derive(Serialize, Debug, Default, Clone, PartialEq)]
+pub struct Activity {
+    pub processed: u64,
+    pub failed: u64,
+    pub p95_ms: Option<f64>,
+    pub mean_ms: Option<f64>,
+    /// Oldest first. Empty when the daemon gives only totals.
+    pub processed_buckets: Vec<u64>,
+    pub failed_buckets: Vec<u64>,
+    pub bucket_seconds: Option<u64>,
+    pub bucket_start_epoch: Option<u64>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Kind {
+    pub kind: String,
+    pub activity: Activity,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Upstream {
+    pub name: String,
+    pub ok: Option<bool>,
+    pub at: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// Every daemon asked at once; the page gets them back in the list's order.
+async fn api_system(State(s): State<Arc<SystemState>>) -> impl IntoResponse {
+    let tasks: Vec<_> = s
+        .daemons
+        .iter()
+        .cloned()
+        .map(|d| {
+            let http = s.http.clone();
+            tokio::spawn(async move { ask(&http, &d).await })
+        })
+        .collect();
+    let mut rows = Vec::with_capacity(tasks.len());
+    for t in tasks {
+        if let Ok(r) = t.await {
+            rows.push(r);
+        }
+    }
+    Json(rows)
+}
+
+async fn ask(http: &reqwest::Client, d: &Daemon) -> Row {
+    let mut row = Row { name: d.name.into(), what: d.what.into(), url: d.url.clone(), ..Default::default() };
+    let t = Instant::now();
+    let r = match http.get(format!("{}{}", d.url, d.health)).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            row.error = Some(if e.is_connect() { "not answering".into() } else { e.to_string() });
+            return row;
+        }
+    };
+    row.ms = Some(t.elapsed().as_millis() as u64);
+    if !r.status().is_success() {
+        row.error = Some(format!("/health answered {}", r.status()));
+        return row;
+    }
+    match r.json::<Value>().await {
+        Ok(v) => read_health(&mut row, &v),
+        Err(e) => row.error = Some(format!("/health is not JSON: {e}")),
+    }
+    row
+}
+
+/// Fill a row from a `/health` body. Every field is optional.
+pub fn read_health(row: &mut Row, v: &Value) {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    row.up = true;
+    row.ok = v.get("ok").and_then(Value::as_bool);
+    for k in ["down", "failing"] {
+        for t in v.get(k).and_then(Value::as_array).into_iter().flatten() {
+            let name = t.as_str().map(str::to_string).or_else(|| {
+                ["name", "store", "service", "id"].iter().find_map(|f| t.get(*f).and_then(Value::as_str)).map(str::to_string)
+            });
+            row.trouble.push(name.unwrap_or_else(|| t.to_string()));
+        }
+    }
+    row.version = s("version");
+    // raveld reports it inside identity, as auth_mode.
+    row.auth_mode = s("authMode").or_else(|| v.pointer("/identity/auth_mode").and_then(Value::as_str).map(str::to_string));
+    row.started_at = s("startedAt").or_else(|| s("started"));
+    row.uptime_secs = v.get("uptime_secs").or_else(|| v.get("uptimeSeconds")).and_then(Value::as_u64);
+    if let Some(l) = v.get("last2h").filter(|l| l.is_object()) {
+        let (total, kinds) = read_last2h(l);
+        row.last2h = Some(total);
+        row.kinds = kinds;
+    }
+    // Either one answer per upstream, by name, or a single answer from the
+    // one thing the daemon depends on.
+    if let Some(up) = v.get("upstreamLastAnswer").and_then(Value::as_object) {
+        if up.contains_key("ok") {
+            let name = up.get("name").or_else(|| up.get("service")).and_then(Value::as_str).unwrap_or("upstream");
+            row.upstream.push(upstream(name, &Value::Object(up.clone())));
+        } else {
+            for (name, a) in up {
+                row.upstream.push(upstream(name, a));
+            }
+        }
+    }
+    // horae keeps the render server's last answer apart from its upstreams.
+    if let Some(a) = v.pointer("/imageServers/lastAnswer") {
+        row.upstream.push(upstream("render server", a));
+    }
+    row.upstream.sort_by(|a, b| a.name.cmp(&b.name));
+}
+
+fn upstream(name: &str, a: &Value) -> Upstream {
+    Upstream {
+        name: name.to_string(),
+        ok: a.get("ok").and_then(Value::as_bool),
+        at: a.get("at").and_then(Value::as_str).map(str::to_string),
+        detail: a.get("detail").and_then(Value::as_str).map(str::to_string),
+    }
+}
+
+/// `last2h` comes in two shapes: one activity at the top, or `byKind` with an
+/// activity per kind of work (or a bare count per kind). The total is the top
+/// one when there is one, else the kinds added up bucket by bucket.
+pub fn read_last2h(l: &Value) -> (Activity, Vec<Kind>) {
+    let mut kinds = Vec::new();
+    if let Some(by) = l.get("byKind").and_then(Value::as_object) {
+        for (k, a) in by {
+            let activity = match a.as_u64() {
+                Some(n) => Activity { processed: n, ..Default::default() },
+                None => activity(a),
+            };
+            kinds.push(Kind { kind: k.clone(), activity });
+        }
+    }
+    kinds.sort_by(|a, b| b.activity.processed.cmp(&a.activity.processed).then(a.kind.cmp(&b.kind)));
+    let total = if l.get("processed").is_some() {
+        activity(l)
+    } else {
+        let mut t = Activity {
+            bucket_seconds: l.get("bucketSeconds").and_then(Value::as_u64),
+            bucket_start_epoch: l.get("bucketStartEpoch").and_then(Value::as_u64),
+            ..Default::default()
+        };
+        for k in &kinds {
+            t.processed += k.activity.processed;
+            t.failed += k.activity.failed;
+            add(&mut t.processed_buckets, &k.activity.processed_buckets);
+            add(&mut t.failed_buckets, &k.activity.failed_buckets);
+        }
+        t
+    };
+    (total, kinds)
+}
+
+fn add(into: &mut Vec<u64>, from: &[u64]) {
+    if into.len() < from.len() {
+        into.resize(from.len(), 0);
+    }
+    for (a, b) in into.iter_mut().zip(from) {
+        *a += b;
+    }
+}
+
+fn activity(a: &Value) -> Activity {
+    let u = |k: &str| a.get(k).and_then(Value::as_u64);
+    let f = |k: &str| a.get(k).and_then(Value::as_f64);
+    let list = |k: &str| a.get(k).and_then(Value::as_array).map(|x| x.iter().map(|n| n.as_u64().unwrap_or(0)).collect()).unwrap_or_default();
+    Activity {
+        processed: u("processed").unwrap_or(0),
+        failed: u("failed").unwrap_or(0),
+        p95_ms: f("p95Ms"),
+        mean_ms: f("meanMs"),
+        processed_buckets: list("processedBuckets"),
+        failed_buckets: list("failedBuckets"),
+        bucket_seconds: u("bucketSeconds"),
+        bucket_start_epoch: u("bucketStartEpoch"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_flat_window_is_its_own_total() {
+        let (t, k) = read_last2h(&json!({"bucketSeconds": 300, "processed": 5, "failed": 1, "p95Ms": 12.5,
+            "processedBuckets": [1, 4], "failedBuckets": [0, 1]}));
+        assert_eq!((t.processed, t.failed, t.p95_ms, t.processed_buckets), (5, 1, Some(12.5), vec![1, 4]));
+        assert!(k.is_empty());
+    }
+
+    #[test]
+    fn kinds_without_a_total_are_added_up_bucket_by_bucket() {
+        let (t, k) = read_last2h(&json!({"bucketSeconds": 300, "byKind": {
+            "caption": {"processed": 3, "failed": 1, "processedBuckets": [1, 2], "failedBuckets": [1, 0]},
+            "embed": {"processed": 4, "failed": 0, "processedBuckets": [4, 0], "failedBuckets": [0, 0]}}}));
+        assert_eq!((t.processed, t.failed), (7, 1));
+        assert_eq!(t.processed_buckets, vec![5, 2]);
+        assert_eq!(k[0].kind, "embed");
+    }
+
+    #[test]
+    fn a_kind_given_as_a_bare_count_is_a_count() {
+        let (t, k) = read_last2h(&json!({"processed": 9, "failed": 0, "byKind": {"directory": 7, "git-lex": 2}}));
+        assert_eq!(t.processed, 9);
+        assert_eq!((k[0].kind.as_str(), k[0].activity.processed), ("directory", 7));
+    }
+
+    #[test]
+    fn a_missing_field_stays_missing() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "version": "0.0.1"}));
+        assert!(r.up);
+        assert_eq!((r.auth_mode, r.last2h, r.uptime_secs), (None, None, None));
+    }
+
+    #[test]
+    fn an_auth_mode_kept_under_identity_is_read() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "identity": {"auth_mode": "permissive"}}));
+        assert_eq!(r.auth_mode.as_deref(), Some("permissive"));
+    }
+
+    #[test]
+    fn the_render_server_shows_among_the_upstreams() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "authMode": "permissive",
+            "upstreamLastAnswer": {"pand": {"ok": true, "at": "t"}},
+            "imageServers": {"lastAnswer": {"ok": false, "at": "t", "detail": "unreachable"}}}));
+        assert_eq!(r.auth_mode.as_deref(), Some("permissive"));
+        assert_eq!(r.upstream.len(), 2);
+        assert_eq!(r.upstream[1].ok, Some(false));
+    }
+
+    #[test]
+    fn a_single_upstream_answer_is_one_upstream_not_its_keys() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "upstreamLastAnswer": {"ok": true, "at": "t", "detail": null}}));
+        assert_eq!(r.upstream.len(), 1);
+        assert_eq!((r.upstream[0].name.as_str(), r.upstream[0].ok), ("upstream", Some(true)));
+    }
+
+    #[test]
+    fn a_daemon_that_answers_not_ok_is_up_and_says_why() {
+        let mut row = Row::default();
+        read_health(&mut row, &json!({"ok": false, "version": "0.3.0", "down": ["gliner"]}));
+        assert!(row.up);
+        assert_eq!(row.ok, Some(false));
+        assert_eq!(row.trouble, vec!["gliner".to_string()]);
+        let mut rv = Row::default();
+        read_health(&mut rv, &json!({"ok": false, "failing": [{"store": "q/u", "error": "x"}]}));
+        assert_eq!(rv.trouble, vec!["q/u".to_string()]);
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "subtexture-ui"
+version = "0.1.0"
+edition = "2024"
+description = "One window onto subtexture: Pan, ravel and git-lex, each section talking only to its own daemon"
+license = "Apache-2.0"
+build = "build.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "net", "sync", "fs", "process"] }
+clap = { version = "4", features = ["derive", "wrap_help"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# http-only: every hop this binary makes is to a daemon on this machine.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+futures-util = "0.3"
+open = "5"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

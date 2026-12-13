@@ -1,0 +1,124 @@
+/* Off-white on near-black, strong type, nothing decorative that isn't
+   carrying data. Dark because this is where images and video are looked
+   at, and they look best on black; off-white, warm, so the type is not a
+   glare against it (per goodlux). American Typewriter for display;
+   monospace everywhere a value lives, so numbers and hashes line up in a
+   column and a wrong one looks wrong. */
+
+:root {
+  --ink: #e4dfd3;
+  --ink-soft: #aaa499;
+  --ink-faint: #757169;
+  --rule: #2a2927;
+  --rule-strong: #4a4844;
+  /* A selected row: a step lighter than the page, not a light bar. */
+  --sel: #34312b;
+  --sel-ink: #f3efe4;
+  --paper: #131312;
+  --paper-tint: #1e1d1b;
+  --live: #4fbf86;
+  --warn: #e0a24a;
+  --dead: #e06a6a;
+  --hit: #7aa2f0;
+
+  /* The stage, where images sit: plain black. */
+  --stage: #000;
+  --stage-cell: #121212;
+  --stage-ink: #e4dfd3;
+  --stage-soft: #8a867e;
+
+  --display: 'American Typewriter', 'Courier New', Courier, serif;
+  --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+}
+
+/* Colour as a quiet code for what kind of thing is being read (per goodlux): text takes a
+   little of a strong colour, just past the point
+   of noticing. Photos gold, videos blue, dates violet, a caption green,
+   a render request orange. One number sets how much, for all of them. */
+:root {
+  --tint-amount: 26%;
+  --tint-photo: #ffc400;
+  --tint-video: #2f6bff;
+  --tint-date: #b44dff;
+  --tint-caption: #19e06a;
+  --tint-request: #ff6a1a;
+}
+.tint {
+  --ink: color-mix(in oklab, #e4dfd3, var(--t) var(--tint-amount));
+  --ink-soft: color-mix(in oklab, #aaa499, var(--t) var(--tint-amount));
+  --ink-faint: color-mix(in oklab, #757169, var(--t) var(--tint-amount));
+  --sel-ink: color-mix(in oklab, #f3efe4, var(--t) var(--tint-amount));
+  color: var(--ink);
+}
+/* Around parts whose layout must not notice the wrapper. */
+.tint-wrap { display: contents; }
+.tint-photo { --t: var(--tint-photo); }
+.tint-video { --t: var(--tint-video); }
+.tint-date { --t: var(--tint-date); }
+.tint-caption { --t: var(--tint-caption); }
+.tint-request { --t: var(--tint-request); }
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app { min-height: 100%; }
+
+h1, h2, h3 { font-family: var(--display); font-weight: 400; margin: 0; }
+
+a { color: inherit; }
+
+button {
+  font: inherit;
+  font-family: var(--mono);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--paper-tint); color: var(--ink); border-color: var(--ink-soft); }
+button:disabled { opacity: 0.35; cursor: default; }
+
+/* Wide content scrolls inside its own box; the page itself never does. */
+.scroll-x { overflow-x: auto; }
+
+/* Every app's own bar, under the subtexture bar: a shade lighter than the
+   page, so the two bars read as two levels. */
+.space header.top { background: var(--paper-tint); min-height: 2rem; }
+
+/* Every section's page is five columns: an edge strip, the left panel, the
+   stage, the right panel, an edge strip. The left panel and the strips are
+   the same width everywhere, so switching apps never moves the stage. A
+   panel put away is a column of width 0; it stays in the page, so a typed
+   filter or a scroll position survives hiding it. */
+:root {
+  --left-w: 16rem;
+  --edge-w: 12px;
+}
+.space .edge {
+  border: 0;
+  padding: 0;
+  background: var(--paper-tint);
+  color: var(--ink-faint);
+  font-size: 0.6rem;
+  line-height: 1;
+}
+.space .edge:hover:not(:disabled) { background: var(--rule); color: var(--ink); }
+.space .edge-left { grid-column: 1; grid-row: 2 / -1; border-right: 1px solid var(--rule); }
+.space .edge-right { grid-column: 5; grid-row: 2 / -1; border-left: 1px solid var(--rule); }
+/* A side panel's slot: whatever the section puts in it fills it. */
+.space .slot { min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.space .slot > * { flex: 1; min-height: 0; }
