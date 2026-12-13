@@ -1,6 +1,8 @@
 <script lang="ts">
   // The ravel section: every soul's memory, as raveld keeps it. Ported from
   // ravel-ui. Talks only to /api/ravel, which talks only to raveld.
+  import Edge from '../../shared/Edge.svelte'
+  import { sides, toggleSides } from '../../shared/sides.svelte'
   import { onMount, untrack } from 'svelte'
   import { who } from '../../shared/who.svelte'
   import LeftRail from './LeftRail.svelte'
@@ -179,6 +181,10 @@
     if (!active) return
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return
     if (e.key === 'Escape') select(null)
+    if (e.key === 'Tab' && !(e.metaKey || e.ctrlKey || e.altKey)) {
+      e.preventDefault()
+      toggleSides()
+    }
   }
 
   onMount(() => {
@@ -209,7 +215,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="page">
+<div class="page" class:no-left={!sides.left} class:no-right={!sides.right}>
   <header class="top">
     {#if current}
       <span class="meta">{current.path}</span>
@@ -223,6 +229,8 @@
     {/if}
   </header>
 
+  <Edge side="left" />
+  <div class="left slot">
   <LeftRail
     {health}
     {current}
@@ -234,6 +242,7 @@
     {onsearch}
     onhit={(h) => selectAndReveal(h.id)}
   />
+  </div>
 
   <main>
     {#if soulsError}
@@ -270,6 +279,7 @@
     {/if}
   </main>
 
+  <div class="right slot">
   <Inspector
     {tree}
     wake={wake}
@@ -279,15 +289,23 @@
     error={nodeError}
     onselect={selectAndReveal}
   />
+  </div>
+  <Edge side="right" />
 </div>
 
 <style>
   .page {
     display: grid;
-    grid-template-columns: 15rem 1fr 26rem;
+    --left: var(--left-w);
+    --right: 26rem;
+    grid-template-columns: var(--edge-w) var(--left) 1fr var(--right) var(--edge-w);
     grid-template-rows: auto 1fr;
     height: 100%;
   }
+  .page.no-left { --left: 0px; }
+  .page.no-right { --right: 0px; }
+  .left { grid-column: 2; grid-row: 2; }
+  .right { grid-column: 4; grid-row: 2; }
   .top {
     grid-column: 1 / -1;
     display: flex;
@@ -300,7 +318,7 @@
   }
   .meta { font-size: 0.75rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
   .right { flex: 1; text-align: right; color: var(--ink-soft); }
-  main { position: relative; min-width: 0; min-height: 0; }
+  main { grid-column: 3; grid-row: 2; position: relative; min-width: 0; min-height: 0; }
   .state { padding: 2rem; color: var(--ink-soft); }
   .wakebar {
     position: absolute;

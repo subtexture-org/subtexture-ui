@@ -2,6 +2,8 @@
   // The Pan section: look through a Pan store fast, and rate it from the
   // keyboard. Ported from pan-ui's Library; the Lab and Config stay out
   // (per goodlux). Talks only to /api/pan, which talks only to pand.
+  import Edge from '../../shared/Edge.svelte'
+  import { sides, setSides } from '../../shared/sides.svelte'
   import { onMount, untrack } from 'svelte'
   import { who } from '../../shared/who.svelte'
   import LeftRail from './LeftRail.svelte'
@@ -126,17 +128,18 @@
   let segHover = $state<string | null>(null)
   let segOnly = $state<string | null>(null)
   const regionCache = new Map<string, Regions>()
-  // Panels that can be put away: the two sides and the filmstrip. Each is
-  // remembered across reloads.
-  // The photo and video filmstrips are put away separately: hiding one
-  // must not hide the other (per goodlux).
-  type Panels = { left: boolean; right: boolean; film: boolean; vfilm: boolean }
+  // The filmstrips can be put away, each remembered across reloads. The
+  // side panels are shared with every section (shared/sides). The photo and
+  // video filmstrips are put away separately: hiding one must not hide the
+  // other (per goodlux).
+  type Panels = { film: boolean; vfilm: boolean }
   let panels = $state<Panels>(readPanels())
   function readPanels(): Panels {
     try {
-      return { left: true, right: true, film: true, vfilm: true, ...JSON.parse(localStorage.getItem('pan.panels') ?? '{}') }
+      const v = JSON.parse(localStorage.getItem('pan.panels') ?? '{}')
+      return { film: v.film !== false, vfilm: v.vfilm !== false }
     } catch {
-      return { left: true, right: true, film: true, vfilm: true }
+      return { film: true, vfilm: true }
     }
   }
   function setPanels(p: Partial<Panels>) {
@@ -147,8 +150,9 @@
   }
   /** Tab: both sides away, or both back. Shift+Tab: the same, filmstrip too. */
   function togglePanels(all: boolean) {
-    const anyOpen = panels.left || panels.right || (all && filmOn)
-    setPanels(all ? { left: !anyOpen, right: !anyOpen, [filmKey]: !anyOpen } : { left: !anyOpen, right: !anyOpen })
+    const anyOpen = sides.left || sides.right || (all && filmOn)
+    setSides({ left: !anyOpen, right: !anyOpen })
+    if (all) setPanels({ [filmKey]: !anyOpen })
   }
   const filmKey = $derived(kind === 'videos' ? 'vfilm' : 'film')
   const filmOn = $derived(panels[filmKey])
@@ -756,8 +760,8 @@
 
 <div
   class="page"
-  class:no-left={!panels.left}
-  class:no-right={!panels.right}
+  class:no-left={!sides.left}
+  class:no-right={!sides.right}
   class:no-film={!filmShown}
   class:film-edge={filmEdge}
 >
@@ -831,10 +835,8 @@
     />
   </header>
 
-    <button class="edge edge-left" onclick={() => setPanels({ left: !panels.left })} title="{panels.left ? 'hide' : 'show'} the left panel (Tab: both sides)">
-      {panels.left ? '◂' : '▸'}
-    </button>
-    <div class="left">
+    <Edge side="left" />
+    <div class="left slot">
       <LeftRail {current} {index} {set} {health} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
     </div>
 
@@ -897,9 +899,7 @@
         </Inspector>
       {/if}
     </div>
-    <button class="edge edge-right" onclick={() => setPanels({ right: !panels.right })} title="{panels.right ? 'hide' : 'show'} the right panel (Tab: both sides)">
-      {panels.right ? '▸' : '◂'}
-    </button>
+    <Edge side="right" />
 
     {#if filmEdge}
       <div class="film">
@@ -913,14 +913,13 @@
 </div>
 
 <style>
-  /* Five columns: an edge strip, the left panel, the stage, the right panel,
-     an edge strip. A panel put away is a column of width 0; it stays in the
-     page, so a typed filter or a scroll position survives hiding it. */
+  /* The five columns every section shares (shared/base.css), and below
+     them the filmstrip, which only Pan has. */
   .page {
-    --left: 16rem;
+    --left: var(--left-w);
     --right: 28rem;
     --film: 112px;
-    --edge: 12px;
+    --edge: var(--edge-w);
     display: grid;
     grid-template-columns: var(--edge) var(--left) 1fr var(--right) var(--edge);
     grid-template-rows: auto 1fr var(--film) 0;
@@ -953,9 +952,8 @@
   .right { grid-column: 4; grid-row: 2 / 4; min-height: 0; overflow: hidden; }
   .film { grid-column: 3; grid-row: 3; position: relative; min-width: 0; overflow: hidden; }
 
-  /* The edge strips, Lightroom's: a thin bar along the screen's edge with a
-     triangle that puts the panel away or brings it back. */
-  .edge {
+  /* The bottom strip, styled as the shared side strips are. */
+  .edge-bottom {
     border: 0;
     padding: 0;
     background: var(--paper-tint);
@@ -963,9 +961,7 @@
     font-size: 0.6rem;
     line-height: 1;
   }
-  .edge:hover:not(:disabled) { background: var(--rule); color: var(--ink); }
-  .edge-left { grid-column: 1; grid-row: 2 / -1; border-right: 1px solid var(--rule); }
-  .edge-right { grid-column: 5; grid-row: 2 / -1; border-left: 1px solid var(--rule); }
+  .edge-bottom:hover:not(:disabled) { background: var(--rule); color: var(--ink); }
   .edge-bottom { grid-column: 2 / 5; grid-row: 4; border-top: 1px solid var(--rule); }
 
   .state { padding: 2rem; color: var(--stage-soft); }
