@@ -35,9 +35,13 @@ export function writeHash(section: SectionId, parts: (string | null | undefined)
   if (location.hash !== h) history.replaceState(null, '', `${location.pathname}${location.search}${h}`)
 }
 
-/** The shell's move to another section: its last address, or just its name. */
-export function showSection(section: SectionId) {
-  const rest = last[section]
+/** The shell's move to another section: its last address if that was for
+ *  the familiar or store now on screen, otherwise just that familiar's. */
+export function showSection(section: SectionId, who: string | null = null) {
+  let rest = last[section]
+  if (who && section !== 'system' && !(rest === who || rest?.startsWith(who + '/'))) {
+    rest = who.split('/').map(encodeURIComponent).join('/')
+  }
   const h = `#${section}${rest ? '/' + rest : ''}`
   if (location.hash !== h) history.replaceState(null, '', `${location.pathname}${location.search}${h}`)
 }

@@ -15,6 +15,7 @@ mod pan;
 mod ravel;
 mod shared;
 mod system;
+mod who;
 
 use axum::{
     Json, Router,
@@ -49,6 +50,11 @@ struct Args {
     #[arg(long, default_value = gitlex::DEFAULT_URL)]
     gitlexd: String,
 
+    /// Where syrinx listens. The sidebar's list of familiars and stores
+    /// comes from it.
+    #[arg(long, default_value = who::DEFAULT_URL)]
+    syrinx: String,
+
     /// Where the sections keep their caches and Pan's save queue, one
     /// folder each. Defaults to ~/.subtexture-ui.
     #[arg(long)]
@@ -69,6 +75,7 @@ struct Shell {
     ravel: Arc<ravel::RavelState>,
     gitlex: Arc<gitlex::GitlexState>,
     system: Arc<system::SystemState>,
+    who: Arc<who::WhoState>,
     web_dir: PathBuf,
 }
 
@@ -90,6 +97,7 @@ async fn main() {
         ravel: ravel::RavelState::start(&args.raveld),
         gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
         system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd)),
+        who: who::WhoState::start(&args.syrinx),
         web_dir: web_dir.clone(),
     });
 
@@ -101,7 +109,8 @@ async fn main() {
         .nest("/api/pan", pan::router(Arc::clone(&shell.pan)))
         .nest("/api/ravel", ravel::router(Arc::clone(&shell.ravel)))
         .nest("/api/gitlex", gitlex::router(Arc::clone(&shell.gitlex)))
-        .nest("/api/system", system::router(Arc::clone(&shell.system)));
+        .nest("/api/system", system::router(Arc::clone(&shell.system)))
+        .nest("/api/who", who::router(Arc::clone(&shell.who)));
 
     // Fixed port, and it fails loudly if taken. A front door that quietly
     // moves is a front door nobody can find.

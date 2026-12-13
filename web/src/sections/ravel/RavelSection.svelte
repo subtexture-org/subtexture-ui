@@ -1,7 +1,8 @@
 <script lang="ts">
   // The ravel section: every soul's memory, as raveld keeps it. Ported from
   // ravel-ui. Talks only to /api/ravel, which talks only to raveld.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { who } from '../../shared/who.svelte'
   import LeftRail from './LeftRail.svelte'
   import Timeline from './Timeline.svelte'
   import Inspector from './Inspector.svelte'
@@ -11,7 +12,7 @@
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
   import type { SectionProps } from '../../shared/sections'
 
-  let { active, nav }: SectionProps = $props()
+  let { active }: SectionProps = $props()
 
   let souls = $state<Soul[]>([])
   let soulsError = $state<string | null>(null)
@@ -72,6 +73,26 @@
     const [o, s, n] = readAddress('ravel')
     return [o && s ? `${o}/${s}` : null, n || null]
   }
+
+  // Follow the familiar chosen in the shell's sidebar. One ravel does not
+  // hold leaves the page empty, with a line saying so.
+  let soulsReady = $state(false)
+  $effect(() => {
+    const id = who.id
+    if (!soulsReady) return
+    untrack(() => {
+      if (current?.id === id) return
+      const s = souls.find((x) => x.id === id)
+      if (s) pick(s)
+      else {
+        current = null
+        tree = null
+        treeError = null
+        selected = null
+        node = null
+      }
+    })
+  })
 
   async function pick(s: Soul, keep: string | null = null) {
     if (current?.id === s.id && tree) return
@@ -178,8 +199,9 @@
         return
       }
       const [s, n] = readHash()
-      const want = souls.find((x) => x.id === s) ?? souls.find((x) => (x.memories ?? 0) > 0)
+      const want = souls.find((x) => x.id === (s ?? who.id))
       if (want) pick(want, s === want.id ? n : null)
+      soulsReady = true
     })()
     return () => clearInterval(iv)
   })
@@ -189,9 +211,7 @@
 
 <div class="page">
   <header class="top">
-    <span class="brand">ravel</span>
     {#if current}
-      <span class="soulname">{current.name}</span>
       <span class="meta">{current.path}</span>
       {#if tree}
         <span class="meta right">
@@ -201,11 +221,9 @@
         </span>
       {/if}
     {/if}
-    {@render nav()}
   </header>
 
   <LeftRail
-    {souls}
     {health}
     {current}
     {query}
@@ -213,7 +231,6 @@
     {truncated}
     {searching}
     {selected}
-    onpick={(s) => pick(s)}
     {onsearch}
     onhit={(h) => selectAndReveal(h.id)}
   />
@@ -221,6 +238,8 @@
   <main>
     {#if soulsError}
       <p class="state warn">Could not list souls: {soulsError}</p>
+    {:else if soulsReady && !current && who.id}
+      <p class="state">{who.id.split('/')[1]} has no ravel store.</p>
     {:else if treeError}
       <p class="state warn">{treeError}</p>
     {:else if loadingTree}
@@ -267,7 +286,7 @@
     display: grid;
     grid-template-columns: 15rem 1fr 26rem;
     grid-template-rows: auto 1fr;
-    height: 100vh;
+    height: 100%;
   }
   .top {
     grid-column: 1 / -1;
@@ -279,8 +298,6 @@
     white-space: nowrap;
     overflow: hidden;
   }
-  .brand { font-family: var(--display); font-size: 1.05rem; }
-  .soulname { font-family: var(--display); font-size: 1.05rem; }
   .meta { font-size: 0.75rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; }
   .right { flex: 1; text-align: right; color: var(--ink-soft); }
   main { position: relative; min-width: 0; min-height: 0; }

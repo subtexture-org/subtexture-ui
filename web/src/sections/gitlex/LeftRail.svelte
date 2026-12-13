@@ -4,7 +4,6 @@
   import { kitLabel, ago } from './format'
 
   interface Props {
-    repos: SoulRow[]
     current: SoulRow | null
     busy: string | null
     meta: LayoutMeta | null
@@ -13,7 +12,6 @@
     matchCount: number
     view: 'spiral' | 'neighbourhood'
     hasSelection: boolean
-    onpick: (r: SoulRow) => void
     syncs: Record<string, SyncState>
     onsync: (r: SoulRow) => void
     ontoggle: (i: number) => void
@@ -27,8 +25,8 @@
     onallpredicates: () => void
   }
   let {
-    repos, current, busy, meta, syncs, onsync, visibleClasses, search, matchCount,
-    view, hasSelection, onpick, ontoggle, onlyclass, onallclasses, onsearch, onview,
+    current, busy, meta, syncs, onsync, visibleClasses, search, matchCount,
+    view, hasSelection, ontoggle, onlyclass, onallclasses, onsearch, onview,
     visiblePredicates, ontogglepredicate, onlypredicate, onallpredicates,
   }: Props = $props()
 
@@ -84,22 +82,12 @@
    *  ravel). That is normal, not a fourth kind of repo, so those kits are
    *  written on the row rather than splitting the group. */
   type GroupKey = 'base' | 'soul' | 'other'
-  const GROUPS: { key: GroupKey; label: string; note: string }[] = [
-    { key: 'base', label: 'base only', note: 'markdown in git with only the base kit — every file drawn, coloured by folder' },
-    { key: 'soul', label: 'soul kit', note: 'the soul kit on top of base — journal, notes, pursuits' },
-    { key: 'other', label: 'other kit', note: 'a kit other than soul on top of base' },
-  ]
   function groupOf(r: SoulRow): GroupKey {
     const f = r.family
     if (!f || f.family === 'plain') return 'base'
     if (f.family === 'soul') return 'soul'
     return f.kit === 'base' ? 'base' : 'other'
   }
-  let grouped = $derived(
-    GROUPS.map((g) => ({ ...g, rows: repos.filter((r) => groupOf(r) === g.key) }))
-      .filter((g) => g.rows.length > 0),
-  )
-
   /** The text on the right of a row: the kits it adds beyond its group.
    *
    *  A soul row names its optional kits, not "soul", which the heading
@@ -116,24 +104,6 @@
     return all.join('\n')
   }
 
-  // Groups fold. What is folded is remembered per browser — a convenience,
-  // so a failure to store it only means everything opens expanded.
-  const FOLD_KEY = 'gitlex.folded-groups'
-  function loadFolded(): Set<string> {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]'))
-    } catch {
-      return new Set()
-    }
-  }
-  let folded = $state<Set<string>>(loadFolded())
-  function toggleGroup(key: string) {
-    const next = new Set(folded)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    folded = next
-    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])) } catch { /* private window */ }
-  }
 
   /** Whether this row should offer a sync: anything gitlexd does not
    *  report as current, since "cannot tell" is a reason to offer the fix. */
@@ -154,24 +124,18 @@
 
 <aside class="rail">
   <section class="block">
-    <h2>repos <span class="n">{repos.length}</span></h2>
+    <!-- Which repo is open is chosen in the shell's sidebar; this row says
+         how current its graph is, and syncs it. -->
+    <h2>repo</h2>
     <ul class="repos">
-      {#each grouped as g (g.key)}
-        <li class="grouphead">
-          <button class="fold" title={g.note} aria-expanded={!folded.has(g.key)} onclick={() => toggleGroup(g.key)}>
-            <span class="caret">{folded.has(g.key) ? '\u25b8' : '\u25be'}</span>{g.label}
-            <span class="gn">{g.rows.length}</span>
-          </button>
-        </li>
-      {#if !folded.has(g.key)}
-      {#each g.rows as r (r.id)}
+      {#if current}
+      {@const r = current}
         <li>
           <button
             class="repo"
             class:active={current?.id === r.id}
             disabled={busy === r.id || !!r.unreachable}
             title={r.unreachable ?? undefined}
-            onclick={() => onpick(r)}
           >
             <span class="status {dot(r)}"></span>
             <span class="rname">{r.name}</span>
@@ -200,11 +164,8 @@
             >{sy?.state === 'running' ? '\u2026' : sy?.state === 'failed' ? 'retry' : 'sync'}</button>
           {/if}
         </li>
-      {/each}
       {/if}
-      {/each}
     </ul>
-    <p class="foot">newest commit first, as of the commit each graph is built to</p>
   </section>
 
   <section class="block">

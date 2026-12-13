@@ -5,6 +5,8 @@
   import { api } from './api'
   import type { SoulsResponse, SoulRow } from './types'
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
+  import { who } from '../../shared/who.svelte'
+  import { untrack } from 'svelte'
   import type { SectionProps } from '../../shared/sections'
   import {
     loadLayout, Adjacency, trackPoints, neighbourhoodPositions, edgesToDraw,
@@ -16,7 +18,7 @@
   import Inspector from './Inspector.svelte'
   import type { FileText, SyncState } from './types'
 
-  let { active, nav }: SectionProps = $props()
+  let { active }: SectionProps = $props()
 
   let data = $state<SoulsResponse | null>(null)
   let error = $state<string | null>(null)
@@ -214,6 +216,24 @@
     if (repo) openRepo(repo)
   })
 
+  // Follow the familiar chosen in the shell's sidebar. One gitlexd does not
+  // hold leaves the stage empty, with a line saying so.
+  $effect(() => {
+    const id = who.id
+    if (!data) return
+    untrack(() => {
+      if (current?.id === id) return
+      const repo = data!.souls.find((r) => r.id === id)
+      if (repo) openRepo(repo)
+      else {
+        current = null
+        meta = null
+        buffer = null
+        selected = null
+      }
+    })
+  })
+
   // The stage sizes itself on window resize; a section shown again after
   // being hidden has to be told.
   $effect(() => {
@@ -328,27 +348,23 @@
 
 <div class="app">
   <header class="top">
-    <span class="brand">git-lex</span>
     {#if current}
-      <span class="here">{current.name}</span>
       <span class="path" title={current.path}>{current.path}</span>
       {#if meta}
         <span class="head">commit {meta.head_sha.slice(0, 8)}</span>
       {/if}
     {:else}
-      <span class="path">no repo open</span>
+      <span class="path">{who.id ? `${who.id.split('/')[1]} has no git-lex store` : 'no repo open'}</span>
     {/if}
     <span class="spacer"></span>
     {#if data}
       <span class="dropped">{data.souls.length} held by gitlexd</span>
     {/if}
-    {@render nav()}
   </header>
 
   {#if error}<div class="err">{error}</div>{/if}
 
   <LeftRail
-    repos={data?.souls ?? []}
     {current}
     {busy}
     {meta}
@@ -357,7 +373,6 @@
     matchCount={computed?.matches.length ?? 0}
     {view}
     hasSelection={selected !== null}
-    onpick={(r) => openRepo(r)}
     {syncs}
     onsync={startSync}
     ontoggle={toggleClass}
@@ -410,7 +425,7 @@
     grid-template-areas:
       "top   top   top"
       "left  stage right";
-    height: 100vh;
+    height: 100%;
     overflow: hidden;
   }
 
@@ -421,8 +436,6 @@
     border-bottom: 1px solid var(--rule-strong);
     font-size: 11px; color: var(--ink-faint);
   }
-  .brand { font-family: var(--display); font-size: 1.05rem; color: var(--ink); letter-spacing: -0.01em; }
-  .here { font-family: var(--display); font-size: 1.05rem; color: var(--ink); }
   .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .head { font-variant-numeric: tabular-nums; }
   .spacer { flex: 1; }
