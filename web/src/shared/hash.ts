@@ -1,17 +1,17 @@
 // The address bar is shared by every section, so each one owns only what
 // follows its own name: #pan/<org>/<store>/set/<id>, #ravel/<org>/<store>/<node>,
-// #gitlex/<id>, #horae/<org>/<store>/<item>. A section writes its part only while it is the one on
+// #gitlex/<id>, #horae/<org>/<store>/<item>, #punctum/<org>/<store>/<set>. A section writes its part only while it is the one on
 // screen, and the shell remembers each section's last address so switching
 // back lands where you left it.
 
-export type SectionId = 'pan' | 'ravel' | 'gitlex' | 'horae' | 'system'
+export type SectionId = 'pan' | 'ravel' | 'gitlex' | 'horae' | 'punctum' | 'system'
 
 const last: Partial<Record<SectionId, string>> = {}
 
 /** Which section the address bar names, if any. */
 export function hashSection(): SectionId | null {
   const s = location.hash.replace(/^#/, '').split('/')[0]
-  return s === 'pan' || s === 'ravel' || s === 'gitlex' || s === 'horae' || s === 'system' ? s : null
+  return s === 'pan' || s === 'ravel' || s === 'gitlex' || s === 'horae' || s === 'punctum' || s === 'system' ? s : null
 }
 
 /** This section's part of the address, split on "/", decoded. Empty when

@@ -1,8 +1,9 @@
 # subtexture-ui
 
-One window onto subtexture: **Pan** (images), **ravel** (a soul's memory) and
-**git-lex** (a soul's repo), each in its own section, switched from the top
-right.
+One window onto subtexture: **Pan** (images), **ravel** (a soul's memory),
+**git-lex** (a soul's repo), **horae** (the render queue) and **punctum**
+(judging pictures), each in its own section, switched from the bar at the top.
+The familiar chosen in the list on the left stays chosen in every section.
 
 Each section talks to one daemon and nothing else:
 
@@ -11,6 +12,8 @@ Each section talks to one daemon and nothing else:
 | Pan | `pand` | `http://127.0.0.1:7401` |
 | ravel | `raveld` | `http://127.0.0.1:7881` |
 | git-lex | `gitlexd` | `http://127.0.0.1:7880` |
+| horae | `horaed` | `http://127.0.0.1:1220` |
+| punctum | `punctumd` | `http://127.0.0.1:7406` |
 
 A section whose daemon is not running is shown switched off, with the
 address it tried, and switches itself on when the daemon answers. So with
@@ -31,6 +34,10 @@ It listens on `http://127.0.0.1:8880` and opens a browser tab.
 | `--pand <url>` | `http://127.0.0.1:7401` | |
 | `--raveld <url>` | `http://127.0.0.1:7881` | |
 | `--gitlexd <url>` | `http://127.0.0.1:7880` | |
+| `--horaed <url>` | `http://127.0.0.1:1220` | |
+| `--punctumd <url>` | `http://127.0.0.1:7406` | |
+| `--punctum-judge <org/store>` | | Whose choices punctum records: the punctumd store every trial goes to. May be left out when punctumd serves one store. |
+| `--syrinx <url>` | `http://127.0.0.1:7405` | The list of familiars and stores. |
 | `--data <dir>` | `~/.subtexture-ui` | Caches, and ratings waiting to be saved to Pan. |
 | `--no-open` | | Do not open a browser tab. |
 | `--web <dir>` | `./web/dist` | The built page, read on every request. |
@@ -132,3 +139,25 @@ are missing until it does:
 - **How far a graph is behind its repo.** Until gitlexd reports the repo's
   HEAD, the list says which commit each graph is built to, not whether that
   is the newest.
+
+## punctum
+
+Judging pictures two at a time, on one question (an axis in punctumd:
+Punctum, Aesthetic, Technical and so on). Choose the question, whose
+pictures (the familiar on screen, or everyone's) and, if you like, one of
+their sets, then `enter`. The sitting covers the whole window: nothing is on
+screen but the two pictures.
+
+| Key | |
+|---|---|
+| `←` `→` | Pick the picture that arrow points at. |
+| `↑` (or `space`) | Can't choose: recorded as a skip; nothing is learned from it. |
+| `↓` (or `n`) | Neither: a mild dislike of both. |
+| `shift+←` `shift+→` | Reject that picture: marked rejected in Pan, and the screen counts for nothing. |
+| `?` | The keys; the decision clock stops while they show. |
+| `esc` | Finish. |
+
+Every choice goes to the judge's punctumd store (`--punctum-judge`). Choices
+not yet taken by punctumd are kept in the browser and sent when it answers,
+so closing the tab loses nothing. The pictures and the list of sets come
+from the Pan section's routes.

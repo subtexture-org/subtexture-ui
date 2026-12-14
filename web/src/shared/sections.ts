@@ -15,4 +15,4 @@ export interface DaemonHealth {
   error: string | null
 }
 
-export type Sections = Record<'pan' | 'ravel' | 'gitlex' | 'horae', DaemonHealth>
+export type Sections = Record<'pan' | 'ravel' | 'gitlex' | 'horae' | 'punctum', DaemonHealth>
