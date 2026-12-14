@@ -1,3 +1,23 @@
+<script lang="ts" module>
+  // Folded or open: one setting for every app's copy of the list, kept
+  // across reloads. Folded, only the row on screen shows.
+  const KEY = 'subtexture.familiars.folded'
+  function readFolded(): boolean {
+    try {
+      return localStorage.getItem(KEY) === '1'
+    } catch {
+      return false
+    }
+  }
+  const fold = $state({ folded: readFolded() })
+  function toggleFold() {
+    fold.folded = !fold.folded
+    try {
+      localStorage.setItem(KEY, fold.folded ? '1' : '0')
+    } catch {}
+  }
+</script>
+
 <script lang="ts">
   // The list of familiars, then shared stores, each in alphabetical order
   // and grouped by squad, drawn at the top of every app's left rail. Choosing
@@ -37,13 +57,17 @@
   })
 </script>
 
-{#snippet list(title: string, gs: ReturnType<typeof groups>)}
+{#snippet list(title: string, gs: ReturnType<typeof groups>, first: boolean)}
   <section>
-    <h2>{title} <span class="n">{gs.reduce((n, g) => n + g.rows.length, 0)}</span></h2>
+    <h2>
+      {#if first}<button class="fold" onclick={toggleFold} title="{fold.folded ? 'show' : 'fold'} the list (every app)">{fold.folded ? '▸' : '▾'}</button>{/if}
+      {title} <span class="n">{gs.reduce((n, g) => n + g.rows.length, 0)}</span>
+    </h2>
     {#each gs as g (g.org)}
-      {#if gs.length > 1}<h3>{g.org}</h3>{/if}
+      {@const rows = fold.folded ? g.rows.filter((e) => e.id === who.id) : g.rows}
+      {#if gs.length > 1 && rows.length}<h3>{g.org}</h3>{/if}
       <ul>
-        {#each g.rows as e (e.id)}
+        {#each rows as e (e.id)}
           <li>
             <button
               class:on={who.id === e.id}
@@ -64,8 +88,8 @@
   {:else if !who.entries.length}
     <p class="dim">asking syrinx…</p>
   {:else}
-    {@render list('familiars', familiars)}
-    {#if stores.length}{@render list('stores', stores)}{/if}
+    {@render list('familiars', familiars, true)}
+    {#if stores.length && (!fold.folded || stores.some((g) => g.rows.some((e) => e.id === who.id)))}{@render list('stores', stores, false)}{/if}
     {#if who.error}<p class="warn small" title={who.error}>list may be stale</p>{/if}
   {/if}
 </div>
@@ -77,6 +101,11 @@
   h2 { font-size: 0.66rem; font-weight: normal; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-faint); padding: 0 0.8rem 0.3rem; }
   h3 { font-size: 0.62rem; font-weight: normal; color: var(--ink-faint); padding: 0.45rem 0.8rem 0.15rem; font-family: var(--mono); }
   .n { margin-left: 0.3rem; }
+  h2 .fold {
+    display: inline; width: auto; padding: 0 0.35rem 0 0; font-family: var(--mono); font-size: 0.66rem;
+    color: var(--ink-faint); background: none;
+  }
+  h2 .fold:hover { color: var(--ink); background: none; }
   ul { list-style: none; margin: 0; padding: 0; }
   button {
     display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 0;

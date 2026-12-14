@@ -26,19 +26,23 @@
     cols = Math.max(1, Math.floor((width - GAP) / (size + GAP)))
   })
 
-  let cells: HTMLElement[] = $state([])
+  // The cursor's cell is found in the grid when needed, not kept per cell:
+  // Svelte chains one teardown per bound element, and a store with ten
+  // thousand clips overflowed the stack every time the list was replaced,
+  // which stopped the videos refreshing.
+  let grid = $state<HTMLElement | null>(null)
   $effect(() => {
-    cells[cursor]?.scrollIntoView({ block: 'nearest' })
+    void videos
+    ;(grid?.children[cursor] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
   })
 </script>
 
-<div class="grid" bind:clientWidth={width} style="--cols:{cols}">
+<div class="grid" bind:this={grid} bind:clientWidth={width} style="--cols:{cols}">
   {#each videos as v, i (v.id)}
     <button
       class="cell"
       class:on={i === cursor}
       class:rejected={v.flag < 0}
-      bind:this={cells[i]}
       onclick={() => onpick(i)}
       ondblclick={() => onopen(i)}
       onmouseenter={() => (hover = i)}
