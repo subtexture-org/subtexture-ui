@@ -29,11 +29,11 @@ pub struct Daemon {
 /// The daemons the page asks, in the order shown. pand, raveld and gitlexd
 /// come from the command line like the other sections'; the rest listen at
 /// their usual addresses.
-pub fn daemons(pand: &str, raveld: &str, gitlexd: &str, horaed: &str) -> Vec<Daemon> {
+pub fn daemons(pand: &str, raveld: &str, gitlexd: &str, horaed: &str, punctumd: &str) -> Vec<Daemon> {
     let d = |name, what, url: &str, health| Daemon { name, what, url: url.trim_end_matches('/').to_string(), health };
     vec![
         d("pand", "images, captions, embeddings", pand, "/pan/health"),
-        d("punctumd", "taste trials", "http://127.0.0.1:7406", "/punctum/health"),
+        d("punctumd", "taste trials", punctumd, "/punctum/health"),
         d("syrinx", "queries across stores", "http://127.0.0.1:7405", "/syrinx/health"),
         d("raveld", "transcripts and memory", raveld, "/ravel/health"),
         d("gitlexd", "soul graphs", gitlexd, "/git-lex/health"),

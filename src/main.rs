@@ -1,7 +1,7 @@
 //! subtexture-ui — one window onto subtexture.
 //!
 //! One section per daemon: Pan (`pand`), ravel (`raveld`), git-lex
-//! (`gitlexd`) and horae (`horaed`), and System, which reads every daemon's
+//! (`gitlexd`), horae (`horaed`) and punctum (`punctumd`), and System, which reads every daemon's
 //! `/health` and nothing else. Each section talks only to its own daemon, only over
 //! HTTP, and never to another section; `build.rs` refuses a build that
 //! breaks that (per goodlux). A section whose daemon is not running
@@ -13,6 +13,7 @@
 mod gitlex;
 mod horae;
 mod pan;
+mod punctum;
 mod ravel;
 mod shared;
 mod system;
@@ -55,6 +56,16 @@ struct Args {
     #[arg(long, default_value = horae::DEFAULT_URL)]
     horaed: String,
 
+    /// Where `punctumd` listens.
+    #[arg(long, default_value = punctum::DEFAULT_URL)]
+    punctumd: String,
+
+    /// Whose taste the punctum app records: the punctumd store every
+    /// choice goes to, as org/store. May be left out when punctumd serves
+    /// exactly one store.
+    #[arg(long)]
+    punctum_judge: Option<String>,
+
     /// Where syrinx listens. The sidebar's list of familiars and stores
     /// comes from it.
     #[arg(long, default_value = who::DEFAULT_URL)]
@@ -80,6 +91,7 @@ struct Shell {
     ravel: Arc<ravel::RavelState>,
     gitlex: Arc<gitlex::GitlexState>,
     horae: Arc<horae::HoraeState>,
+    punctum: Arc<punctum::PunctumState>,
     system: Arc<system::SystemState>,
     who: Arc<who::WhoState>,
     web_dir: PathBuf,
@@ -103,7 +115,8 @@ async fn main() {
         ravel: ravel::RavelState::start(&args.raveld),
         gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
         horae: horae::HoraeState::start(&args.horaed),
-        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd, &args.horaed)),
+        punctum: punctum::PunctumState::start(&args.punctumd, args.punctum_judge.clone(), Arc::clone(&identity)),
+        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd, &args.horaed, &args.punctumd)),
         who: who::WhoState::start(&args.syrinx),
         web_dir: web_dir.clone(),
     });
@@ -117,6 +130,7 @@ async fn main() {
         .nest("/api/ravel", ravel::router(Arc::clone(&shell.ravel)))
         .nest("/api/gitlex", gitlex::router(Arc::clone(&shell.gitlex)))
         .nest("/api/horae", horae::router(Arc::clone(&shell.horae)))
+        .nest("/api/punctum", punctum::router(Arc::clone(&shell.punctum)))
         .nest("/api/system", system::router(Arc::clone(&shell.system)))
         .nest("/api/who", who::router(Arc::clone(&shell.who)));
 
@@ -134,7 +148,7 @@ async fn main() {
     let url = format!("http://{addr}");
     println!("subtexture-ui listening on {url}");
     println!("Frontend served from {}", web_dir.display());
-    println!("pand {}  ·  raveld {}  ·  gitlexd {}  ·  horaed {}", args.pand, args.raveld, args.gitlexd, args.horaed);
+    println!("pand {}  ·  raveld {}  ·  gitlexd {}  ·  horaed {}  ·  punctumd {}", args.pand, args.raveld, args.gitlexd, args.horaed, args.punctumd);
     println!("Caches and Pan's save queue in {}", data.display());
     let waiting = shell.pan.waiting();
     if waiting > 0 {
@@ -169,8 +183,9 @@ fn default_web_dir() -> PathBuf {
 /// Which daemons answer. The page switches a section off when its daemon
 /// does not, and says which address it tried.
 async fn api_sections(State(s): S) -> Response {
-    let (pan, ravel, gitlex, horae) = tokio::join!(s.pan.health(), s.ravel.health(), s.gitlex.health(), s.horae.health());
-    Json(json!({ "pan": pan, "ravel": ravel, "gitlex": gitlex, "horae": horae })).into_response()
+    let (pan, ravel, gitlex, horae, punctum) =
+        tokio::join!(s.pan.health(), s.ravel.health(), s.gitlex.health(), s.horae.health(), s.punctum.health());
+    Json(json!({ "pan": pan, "ravel": ravel, "gitlex": gitlex, "horae": horae, "punctum": punctum })).into_response()
 }
 
 /// The page and its files keep the same names from build to build, so the
