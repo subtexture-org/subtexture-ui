@@ -204,14 +204,19 @@ async fn main() {
     }
 }
 
+/// Where the built page lives: under the folder it was started from, then
+/// in the source tree it was built from. A supervisor such as `subtexture up`
+/// may start it from any folder, so the second is what an installed binary
+/// usually finds.
 fn default_web_dir() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_default();
-    for c in [cwd.join("web/dist"), cwd.join("dist")] {
+    let built = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/web/dist"));
+    for c in [cwd.join("web/dist"), cwd.join("dist"), built.clone()] {
         if c.is_dir() {
             return c;
         }
     }
-    cwd.join("web/dist")
+    built
 }
 
 /// subtexture-ui's own liveness, for `subtexture up` and `status`. Answers
