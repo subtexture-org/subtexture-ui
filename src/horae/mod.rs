@@ -10,6 +10,7 @@
 //! Reads need no token while horaed's auth mode is permissive, so none is
 //! sent; under enforced mode a store that refuses says so on the page.
 
+use crate::shared::identity::{self, ServiceToken};
 use crate::shared::{Health, err};
 use axum::{
     Json, Router,
@@ -38,6 +39,8 @@ const FINISHED_SHOWN: usize = 120;
 pub struct HoraeState {
     url: String,
     http: reqwest::Client,
+    /// This server's token, sent on every call (crate::shared::identity).
+    identity: Arc<ServiceToken>,
     queues: Mutex<HashMap<String, Arc<Mutex<Queue>>>>,
 }
 
@@ -127,20 +130,18 @@ impl Slim {
 }
 
 impl HoraeState {
-    pub fn start(url: &str) -> Arc<Self> {
+    pub fn start(url: &str, identity: Arc<ServiceToken>) -> Arc<Self> {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(2))
             .timeout(Duration::from_secs(60))
             .build()
             .expect("http client");
-        Arc::new(Self { url: url.trim_end_matches('/').to_string(), http, queues: Mutex::new(HashMap::new()) })
+        Arc::new(Self { url: url.trim_end_matches('/').to_string(), http, identity, queues: Mutex::new(HashMap::new()) })
     }
 
     async fn get(&self, path: &str) -> Result<Value, (u16, String)> {
-        let r = self
-            .http
-            .get(format!("{}{path}", self.url))
-            .send()
+        let url = format!("{}{path}", self.url);
+        let r = identity::send(&self.identity, "horaed", || self.http.get(&url))
             .await
             .map_err(|e| (502, format!("horaed is not answering on {}: {e}", self.url)))?;
         let status = r.status();

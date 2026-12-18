@@ -10,6 +10,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
+use crate::shared::identity::{self, ServiceToken};
 
 
 /// One repo, as `GET /souls` reports it. Every optional field is defaulted,
@@ -46,7 +47,9 @@ pub struct Soul {
     pub store: Option<String>,
     pub name: Option<String>,
     /// The repo's folder (`path` in the old list, `folder` in the new).
-    #[serde(alias = "folder")]
+    /// Under enforced auth gitlexd sends it only for the caller's own
+    /// repos, so it may be missing: empty then, never a refusal.
+    #[serde(default, alias = "folder")]
     pub path: String,
     #[serde(default)]
     pub synced_to: Option<String>,
@@ -72,6 +75,8 @@ pub struct Soul {
 pub struct Daemon {
     http: reqwest::Client,
     base: String,
+    /// This server's token, sent on every call (crate::shared::identity).
+    identity: Arc<ServiceToken>,
     /// Which URL shape gitlexd answers, and each soul's place in it, learnt
     /// from the last list of souls.
     seen: Arc<RwLock<Seen>>,
@@ -95,17 +100,24 @@ struct Seen {
 }
 
 impl Daemon {
-    pub fn new(base: &str) -> Self {
+    pub fn new(base: &str, identity: Arc<ServiceToken>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(2))
             .timeout(Duration::from_secs(120))
             .build()
             .expect("http client");
-        Daemon { http, base: base.trim_end_matches('/').to_string(), seen: Arc::default() }
+        Daemon { http, base: base.trim_end_matches('/').to_string(), identity, seen: Arc::default() }
     }
 
     pub fn http(&self) -> &reqwest::Client {
         &self.http
+    }
+
+    /// Send a request built on `http()`, with this server's token. Under
+    /// enforced auth gitlexd serves a private graph only to a caller it may
+    /// read it for.
+    pub async fn send(&self, build: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+        identity::send(&self.identity, "gitlexd", build).await
     }
 
     pub fn base(&self) -> &str {
@@ -146,11 +158,9 @@ impl Daemon {
     }
 
     pub async fn get(&self, path: &str) -> Result<serde_json::Value, String> {
+        let url = format!("{}{path}", self.base);
         let r = self
-            .http
-            .get(format!("{}{path}", self.base))
-            .timeout(Duration::from_secs(20))
-            .send()
+            .send(|| self.http.get(&url).timeout(Duration::from_secs(20)))
             .await
             .map_err(|e| self.down(e))?;
         let status = r.status();
@@ -189,11 +199,9 @@ impl Daemon {
     /// Ask gitlexd to sync one soul and wait for the result. A large soul takes
     /// minutes, hence the long timeout.
     pub async fn sync(&self, key: &str) -> Result<Soul, String> {
+        let url = format!("{}/sync?wait=1", self.soul_base(key)?);
         let r = self
-            .http
-            .post(format!("{}/sync?wait=1", self.soul_base(key)?))
-            .timeout(Duration::from_secs(900))
-            .send()
+            .send(|| self.http.post(&url).timeout(Duration::from_secs(900)))
             .await
             .map_err(|e| format!("the sync request failed: {e}"))?;
         let status = r.status();
@@ -271,11 +279,14 @@ mod tests {
                            "base": "https://subtexture.org/q/u/", "graphs": [], "as_of": {"commit": "abc", "syncing": false}}]);
         let s = parse_souls(both).unwrap();
         assert_eq!((s[0].squad.as_deref(), s[0].username.as_deref()), (Some("q"), Some("u")));
+        // Under enforced auth another squaddie's row comes without its folder.
+        let s = parse_souls(json!([{"name": "X", "org": "q", "store": "u", "base": "https://subtexture.org/q/u/"}])).unwrap();
+        assert_eq!((s[0].path.as_str(), s[0].username.as_deref()), ("", Some("u")));
     }
 
     #[test]
     fn a_repo_with_no_place_is_refused_in_a_sentence() {
-        let d = Daemon::new("http://h");
+        let d = Daemon::new("http://h", Arc::new(ServiceToken::none()));
         assert!(!d.has_looked());
         d.seen.write().unwrap().place.insert("q/u".into(), "/git-lex/q/u".into());
         assert_eq!(d.soul_base("q/u").unwrap(), "http://h/git-lex/q/u");
@@ -303,7 +314,7 @@ mod tests {
         let url = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-        let d = Daemon::new(&url);
+        let d = Daemon::new(&url, Arc::new(ServiceToken::none()));
         let souls = d.souls().await.unwrap();
         assert_eq!(souls.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), ["mysquad/alice", "_/plain"]);
         assert_eq!(d.soul_base("mysquad/alice").unwrap(), format!("{url}/git-lex/mysquad/alice"));

@@ -58,6 +58,12 @@ impl ServiceToken {
         Self::with_command(["git", "lex", "identity", "token", "--service", SERVICE])
     }
 
+    /// One that never has a token, for tests.
+    #[cfg(test)]
+    pub fn none() -> Self {
+        Self::with_command(["/nonexistent/no-token-for-tests"])
+    }
+
     pub fn with_command<const N: usize>(cmd: [&str; N]) -> Self {
         ServiceToken { cmd: cmd.iter().map(|s| s.to_string()).collect(), state: Mutex::new(State::default()) }
     }
@@ -109,6 +115,42 @@ impl ServiceToken {
         s.token = token;
         s.why_not = why;
         s.asked = Some(Instant::now());
+    }
+}
+
+/// Send a request with this server's token when there is one, for a
+/// section whose daemon checks tokens. A 401 means the token was not
+/// accepted: it is asked for once more and the request sent again, with the
+/// new token or with none. A fresh token refused too is a grant the daemon
+/// does not accept; then no token is sent for a while and the request goes
+/// as an unknown caller, which a daemon answers for public data. `daemon`
+/// names it in the log.
+pub async fn send(
+    id: &ServiceToken,
+    daemon: &str,
+    build: impl Fn() -> reqwest::RequestBuilder,
+) -> Result<reqwest::Response, reqwest::Error> {
+    let token = id.get().await;
+    let r = bearer(build(), token.as_deref()).send().await?;
+    if r.status() != reqwest::StatusCode::UNAUTHORIZED || token.is_none() {
+        return Ok(r);
+    }
+    let Some(again) = id.refused().await else {
+        return build().send().await;
+    };
+    let r = bearer(build(), Some(&again)).send().await?;
+    if r.status() != reqwest::StatusCode::UNAUTHORIZED {
+        return Ok(r);
+    }
+    let why = r.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|v| v.to_str().ok()).unwrap_or("401").to_string();
+    id.distrust(format!("{daemon} refused this server's token: {why}")).await;
+    build().send().await
+}
+
+fn bearer(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
+    match token {
+        Some(t) => req.bearer_auth(t),
+        None => req,
     }
 }
 

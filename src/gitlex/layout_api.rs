@@ -18,6 +18,7 @@
 //! keyed on the genesis sha until gitlexd stopped sending one.)
 
 use super::layout::{self, Layout};
+use super::daemon::Daemon;
 use super::sparql::SparqlClient;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -85,14 +86,14 @@ pub fn store(cache_root: &Path, key: &str, head: &str, l: &Layout) -> Result<Str
 /// compute it. Keyed and dated by the commit the store was built up to
 /// (`synced_to`), which is the moment every query here describes.
 pub async fn build_from_server(
-    http: &reqwest::Client,
+    lexd: &Daemon,
     soul_base: &str,
     key: &str,
     root: &str,
     store_head: &str,
     commits_behind: Option<usize>,
 ) -> Result<Layout, String> {
-    let c = SparqlClient::for_soul(http.clone(), soul_base.to_string());
+    let c = SparqlClient::for_soul(lexd.clone(), soul_base.to_string());
     let sh = store_head.to_string();
 
     // The commits; every file at the synced commit with when it was born and
@@ -100,9 +101,9 @@ pub async fn build_from_server(
     // All three from gitlexd, which reads the repo's history so this section
     // never has to.
     let (commits, files, born) = tokio::join!(
-        history_get::<CommitRow>(http, soul_base, "commits", store_head),
-        history_get::<FileRow>(http, soul_base, "paths", store_head),
-        history_get::<BornRow>(http, soul_base, "link-birthdays", store_head),
+        history_get::<CommitRow>(lexd, soul_base, "commits", store_head),
+        history_get::<FileRow>(lexd, soul_base, "paths", store_head),
+        history_get::<BornRow>(lexd, soul_base, "link-birthdays", store_head),
     );
     let (commits, files, born) = (commits?, files?, born?);
     let link_born = born
@@ -201,16 +202,16 @@ const BUILDING_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// wrong one. A 202 means gitlexd is still building the answer: ask again
 /// each second for a while.
 async fn history_get<T: serde::de::DeserializeOwned>(
-    http: &reqwest::Client,
+    lexd: &Daemon,
     soul_base: &str,
     route: &str,
     store_head: &str,
 ) -> Result<Vec<T>, String> {
     let started = std::time::Instant::now();
     let r = loop {
-        let r = http
-            .get(format!("{soul_base}/{route}"))
-            .send()
+        let url = format!("{soul_base}/{route}");
+        let r = lexd
+            .send(|| lexd.http().get(&url))
             .await
             .map_err(|e| format!("gitlexd /{route} failed: {e}"))?;
         if r.status().as_u16() != 202 {
@@ -309,11 +310,11 @@ mod history_tests {
     #[tokio::test]
     async fn a_route_still_building_is_asked_again_until_it_answers() {
         let base = building_gitlexd().await;
-        let http = reqwest::Client::new();
-        let rows = history_get::<BornRow>(&http, &base, "link-birthdays", "abc").await.unwrap();
+        let lexd = Daemon::new("http://unused", std::sync::Arc::new(crate::shared::identity::ServiceToken::none()));
+        let rows = history_get::<BornRow>(&lexd, &base, "link-birthdays", "abc").await.unwrap();
         assert_eq!((rows.len(), rows[0].born), (1, 3));
         // An answer about another commit is refused, not drawn.
-        let other = history_get::<BornRow>(&http, &base, "link-birthdays", "def").await;
+        let other = history_get::<BornRow>(&lexd, &base, "link-birthdays", "def").await;
         assert!(other.err().unwrap().contains("synced while"));
     }
 }
