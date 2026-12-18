@@ -8,6 +8,8 @@
 //! method that reaches them, and the browser can only reach what the routes
 //! in `mod.rs` name.
 
+use crate::shared::identity::{self, ServiceToken};
+use std::sync::Arc;
 use serde_json::Value;
 
 
@@ -20,10 +22,12 @@ pub const RAVEL: &str = "https://subtexture.org/ontology/ravel/";
 pub struct Raveld {
     http: reqwest::Client,
     base: String,
+    /// This server's token, sent on every call (crate::shared::identity).
+    identity: Arc<ServiceToken>,
 }
 
 impl Raveld {
-    pub fn new(base: &str) -> Self {
+    pub fn new(base: &str, identity: Arc<ServiceToken>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(2))
             // raveld (0.11.4) stops a query at 30 s. Give up shortly after,
@@ -31,7 +35,7 @@ impl Raveld {
             .timeout(std::time::Duration::from_secs(40))
             .build()
             .expect("http client");
-        Raveld { http, base: base.trim_end_matches('/').to_string() }
+        Raveld { http, base: base.trim_end_matches('/').to_string(), identity }
     }
 
     pub fn port_url(&self) -> &str {
@@ -41,7 +45,7 @@ impl Raveld {
     /// GET a path and return its JSON, or a sentence saying why not.
     pub async fn get(&self, path: &str) -> Result<Value, String> {
         let url = format!("{}/ravel{path}", self.base);
-        let r = self.http.get(&url).send().await.map_err(|e| self.down(e))?;
+        let r = identity::send(&self.identity, "raveld", || self.http.get(&url)).await.map_err(|e| self.down(e))?;
         let status = r.status();
         let body = r.text().await.map_err(|e| e.to_string())?;
         if !status.is_success() {
@@ -54,11 +58,8 @@ impl Raveld {
     /// from variable name to plain string value.
     pub async fn select(&self, soul: &str, query: &str) -> Result<Vec<serde_json::Map<String, Value>>, String> {
         let url = format!("{}/ravel/{soul}/query", self.base);
-        let r = self
-            .http
-            .post(&url)
-            .json(&serde_json::json!({ "query": query }))
-            .send()
+        let body = serde_json::json!({ "query": query });
+        let r = identity::send(&self.identity, "raveld", || self.http.post(&url).json(&body))
             .await
             .map_err(|e| self.down(e))?;
         let status = r.status();

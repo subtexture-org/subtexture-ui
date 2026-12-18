@@ -47,9 +47,9 @@ pub struct GitlexState {
 type S = State<Arc<GitlexState>>;
 
 impl GitlexState {
-    pub fn start(gitlexd_url: &str, data: PathBuf) -> Arc<Self> {
+    pub fn start(gitlexd_url: &str, data: PathBuf, identity: Arc<crate::shared::identity::ServiceToken>) -> Arc<Self> {
         Arc::new(GitlexState {
-            lexd: Daemon::new(gitlexd_url),
+            lexd: Daemon::new(gitlexd_url, identity),
             cache_dir: data.join("layout"),
             layouts: RwLock::new(HashMap::new()),
             syncs: RwLock::new(HashMap::new()),
@@ -175,6 +175,7 @@ async fn api_souls(State(s): S) -> Response {
             let name = soul
                 .name
                 .clone()
+                .or_else(|| soul.username.clone())
                 .unwrap_or_else(|| soul.path.rsplit('/').next().unwrap_or(&soul.path).to_string());
             json!({
                 "id": soul.key,
@@ -241,7 +242,7 @@ async fn api_layout_meta(State(s): S, AxPath((org, store)): AxPath<(String, Stri
             .into_response();
     }
     let commits_behind = soul.commits_behind.map(|n| n as usize);
-    let built = match layout_api::build_from_server(s.lexd.http(), &base, &key, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
+    let built = match layout_api::build_from_server(&s.lexd, &base, &key, soul.root.as_deref().unwrap_or(self::layout::PLAIN_ROOT), &built_to, commits_behind).await {
         Ok(l) => l,
         Err(e) => return err(StatusCode::BAD_GATEWAY, e),
     };
@@ -366,14 +367,17 @@ async fn proxy_sparql(State(s): S, AxPath((org, store)): AxPath<(String, String)
         Ok(b) => b,
         Err(e) => return err(StatusCode::CONFLICT, e),
     };
+    let url = format!("{base}/sparql");
     let r = s
         .lexd
-        .http()
-        .post(format!("{base}/sparql"))
-        .header("content-type", ct)
-        .header("accept", "application/sparql-results+json")
-        .body(body)
-        .send()
+        .send(|| {
+            s.lexd
+                .http()
+                .post(&url)
+                .header("content-type", ct.clone())
+                .header("accept", "application/sparql-results+json")
+                .body(body.clone())
+        })
         .await;
     match r {
         Ok(r) => {

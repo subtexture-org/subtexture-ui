@@ -29,8 +29,8 @@ pub struct RavelState {
 type S = State<Arc<RavelState>>;
 
 impl RavelState {
-    pub fn start(raveld_url: &str) -> Arc<Self> {
-        Arc::new(RavelState { raveld: Raveld::new(raveld_url) })
+    pub fn start(raveld_url: &str, identity: Arc<crate::shared::identity::ServiceToken>) -> Arc<Self> {
+        Arc::new(RavelState { raveld: Raveld::new(raveld_url, identity) })
     }
 
     pub async fn health(&self) -> Health {

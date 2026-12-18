@@ -25,25 +25,29 @@
 use serde::de::DeserializeOwned;
 
 pub struct SparqlClient {
-    http: reqwest::Client,
+    lexd: super::daemon::Daemon,
     base: String,
 }
 
 impl SparqlClient {
     /// One soul on the daemon, at the address `Daemon::soul_base` gives.
-    pub fn for_soul(http: reqwest::Client, soul_base: String) -> Self {
-        Self { http, base: soul_base }
+    pub fn for_soul(lexd: super::daemon::Daemon, soul_base: String) -> Self {
+        Self { lexd, base: soul_base }
     }
 
     /// Run a query and flatten the bindings into plain rows.
     pub async fn query<T: DeserializeOwned>(&self, q: &str) -> Result<Vec<T>, String> {
+        let url = format!("{}/sparql", self.base);
         let r = self
-            .http
-            .post(format!("{}/sparql", self.base))
-            .header("content-type", "application/sparql-query")
-            .header("accept", "application/sparql-results+json")
-            .body(q.to_string())
-            .send()
+            .lexd
+            .send(|| {
+                self.lexd
+                    .http()
+                    .post(&url)
+                    .header("content-type", "application/sparql-query")
+                    .header("accept", "application/sparql-results+json")
+                    .body(q.to_string())
+            })
             .await
             .map_err(|e| format!("query failed: {e}"))?;
         if !r.status().is_success() {

@@ -131,9 +131,9 @@ async fn main() {
     let identity = Arc::new(shared::identity::ServiceToken::from_git_lex());
     let shell = Arc::new(Shell {
         pan: pan::PanState::start(&pand, data.join("pan"), Arc::clone(&identity)),
-        ravel: ravel::RavelState::start(&raveld),
-        gitlex: gitlex::GitlexState::start(&gitlexd, data.join("gitlex")),
-        horae: horae::HoraeState::start(&horaed),
+        ravel: ravel::RavelState::start(&raveld, Arc::clone(&identity)),
+        gitlex: gitlex::GitlexState::start(&gitlexd, data.join("gitlex"), Arc::clone(&identity)),
+        horae: horae::HoraeState::start(&horaed, Arc::clone(&identity)),
         punctum: punctum::PunctumState::start(&punctumd, args.punctum_judge.clone(), Arc::clone(&identity)),
         system: system::SystemState::start(system::daemons(&system::Addrs {
             pand: &pand,
