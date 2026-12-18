@@ -21,7 +21,6 @@ use raveld::{MEMORY_GRAPH, RAVEL, Raveld, sparql_string, valid_id, valid_store};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-pub use raveld::DEFAULT_URL;
 
 pub struct RavelState {
     raveld: Raveld,

@@ -9,11 +9,11 @@ Each section talks to one daemon and nothing else:
 
 | Section | Daemon | Default address |
 |---|---|---|
-| Pan | `pand` | `http://127.0.0.1:7401` |
-| ravel | `raveld` | `http://127.0.0.1:7881` |
-| git-lex | `gitlexd` | `http://127.0.0.1:7880` |
-| horae | `horaed` | `http://127.0.0.1:1220` |
-| punctum | `punctumd` | `http://127.0.0.1:7406` |
+| Pan | `pand` | `http://127.0.0.1:7403` |
+| ravel | `raveld` | `http://127.0.0.1:7402` |
+| git-lex | `gitlexd` | `http://127.0.0.1:7401` |
+| horae | `horaed` | `http://127.0.0.1:7405` |
+| punctum | `punctumd` | `http://127.0.0.1:7404` |
 
 A section whose daemon is not running is shown switched off, with the
 address it tried, and switches itself on when the daemon answers. So with
@@ -26,24 +26,33 @@ cd web && npm install && npm run build && cd ..
 cargo run --release
 ```
 
-It listens on `http://127.0.0.1:8880` and opens a browser tab.
+It listens on `http://127.0.0.1:8400` and opens a browser tab.
+
+Ports come from the flags, then from `[ports]` in
+`~/.config/subtexture/config.toml` (keys `subtexture_ui`, `pan`, `ravel`,
+`gitlex`, `horae`, `punctum`, `syrinx`, and for the System page `iris`,
+`arke` and `copia`), then from the stack's standard ports below. A daemon's
+flag takes a whole URL; the config gives a port on `127.0.0.1`.
+
+`GET /api/health` answers at once without asking any daemon, so a supervisor
+such as `subtexture up` can tell the server itself is running.
 
 | Flag | Default | |
 |---|---|---|
-| `--port <n>` | `8880` | Where subtexture-ui listens. Fails if the port is taken. |
-| `--pand <url>` | `http://127.0.0.1:7401` | |
-| `--raveld <url>` | `http://127.0.0.1:7881` | |
-| `--gitlexd <url>` | `http://127.0.0.1:7880` | |
-| `--horaed <url>` | `http://127.0.0.1:1220` | |
-| `--punctumd <url>` | `http://127.0.0.1:7406` | |
+| `--port <n>` | `8400` | Where subtexture-ui listens. Fails if the port is taken. |
+| `--pand <url>` | `http://127.0.0.1:7403` | |
+| `--raveld <url>` | `http://127.0.0.1:7402` | |
+| `--gitlexd <url>` | `http://127.0.0.1:7401` | |
+| `--horaed <url>` | `http://127.0.0.1:7405` | |
+| `--punctumd <url>` | `http://127.0.0.1:7404` | |
 | `--punctum-judge <org/store>` | | Whose choices punctum records: the punctumd store every trial goes to. May be left out when punctumd serves one store. |
-| `--syrinx <url>` | `http://127.0.0.1:7405` | The list of familiars and stores. |
+| `--syrinx <url>` | `http://127.0.0.1:7400` | The list of familiars and stores. |
 | `--data <dir>` | `~/.subtexture-ui` | Caches, and ratings waiting to be saved to Pan. |
 | `--no-open` | | Do not open a browser tab. |
 | `--web <dir>` | `./web/dist` | The built page, read on every request. |
 
 For page work, run `npm run dev` in `web/` as well: Vite serves the page on
-`http://localhost:5180` and forwards `/api` to 8880.
+`http://localhost:5180` and forwards `/api` to 8400.
 
 ## The rules
 

@@ -32,7 +32,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-pub use pand::DEFAULT_URL;
 
 pub struct PanState {
     pand: Pand,

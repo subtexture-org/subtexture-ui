@@ -17,7 +17,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-pub const DEFAULT_URL: &str = "http://127.0.0.1:7405";
 const KEEP: Duration = Duration::from_secs(60);
 
 pub struct WhoState {
