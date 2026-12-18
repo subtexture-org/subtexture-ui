@@ -1,4 +1,4 @@
-//! The one data source: `raveld`, the ravel daemon (127.0.0.1:7881 unless told otherwise), which
+//! The one data source: `raveld`, the ravel daemon (its address comes from the shell), which
 //! holds every soul's ravel store and answers for each by its short id.
 //!
 //! **Read-only by construction.** raveld also exposes `/sync`, `/import`,
@@ -10,8 +10,6 @@
 
 use serde_json::Value;
 
-/// Where raveld listens unless told otherwise.
-pub const DEFAULT_URL: &str = "http://127.0.0.1:7881";
 
 /// Written short: raveld resolves it against the store being asked, whose
 /// addresses all begin `https://subtexture.org/{org}/{store}/` (per goodlux).

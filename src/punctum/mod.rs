@@ -30,7 +30,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-pub const DEFAULT_URL: &str = "http://127.0.0.1:7406";
 
 pub struct PunctumState {
     url: String,

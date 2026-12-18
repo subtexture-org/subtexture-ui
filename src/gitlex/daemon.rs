@@ -11,8 +11,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-/// Where gitlexd listens unless told otherwise.
-pub const DEFAULT_URL: &str = "http://127.0.0.1:7880";
 
 /// One repo, as `GET /souls` reports it. Every optional field is defaulted,
 /// so a field git-lex adds later never turns into "no souls are held".

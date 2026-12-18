@@ -13,6 +13,7 @@
 mod gitlex;
 mod horae;
 mod pan;
+mod ports;
 mod punctum;
 mod ravel;
 mod shared;
@@ -35,30 +36,30 @@ use std::sync::Arc;
 #[derive(Parser, Debug)]
 #[command(name = "subtexture-ui", about = "One window onto subtexture: Pan, ravel and git-lex", version)]
 struct Args {
-    /// Port for subtexture-ui itself. Provisional, until the daemon ports
-    /// are lined up.
-    #[arg(long, default_value = "8880")]
-    port: u16,
+    /// Port for subtexture-ui itself. Default: `subtexture_ui` in the
+    /// stack config's `[ports]`, else 8400.
+    #[arg(long)]
+    port: Option<u16>,
 
-    /// Where `pand` listens.
-    #[arg(long, default_value = pan::DEFAULT_URL)]
-    pand: String,
+    /// Where `pand` listens. Default: `pan` in `[ports]`, else port 7403.
+    #[arg(long)]
+    pand: Option<String>,
 
-    /// Where `raveld` listens.
-    #[arg(long, default_value = ravel::DEFAULT_URL)]
-    raveld: String,
+    /// Where `raveld` listens. Default: `ravel` in `[ports]`, else port 7402.
+    #[arg(long)]
+    raveld: Option<String>,
 
-    /// Where `gitlexd` listens.
-    #[arg(long, default_value = gitlex::DEFAULT_URL)]
-    gitlexd: String,
+    /// Where `gitlexd` listens. Default: `gitlex` in `[ports]`, else port 7401.
+    #[arg(long)]
+    gitlexd: Option<String>,
 
-    /// Where `horaed` listens.
-    #[arg(long, default_value = horae::DEFAULT_URL)]
-    horaed: String,
+    /// Where `horaed` listens. Default: `horae` in `[ports]`, else port 7405.
+    #[arg(long)]
+    horaed: Option<String>,
 
-    /// Where `punctumd` listens.
-    #[arg(long, default_value = punctum::DEFAULT_URL)]
-    punctumd: String,
+    /// Where `punctumd` listens. Default: `punctum` in `[ports]`, else port 7404.
+    #[arg(long)]
+    punctumd: Option<String>,
 
     /// Whose taste the punctum app records: the punctumd store every
     /// choice goes to, as org/store. May be left out when punctumd serves
@@ -67,9 +68,9 @@ struct Args {
     punctum_judge: Option<String>,
 
     /// Where syrinx listens. The sidebar's list of familiars and stores
-    /// comes from it.
-    #[arg(long, default_value = who::DEFAULT_URL)]
-    syrinx: String,
+    /// comes from it. Default: `syrinx` in `[ports]`, else port 7400.
+    #[arg(long)]
+    syrinx: Option<String>,
 
     /// Where the sections keep their caches and Pan's save queue, one
     /// folder each. Defaults to ~/.subtexture-ui.
@@ -102,6 +103,24 @@ type S = State<Arc<Shell>>;
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+    // Flag, then the stack config's [ports], then the standard port.
+    let ports = ports::Ports::load();
+    if let Some(note) = &ports.note {
+        eprintln!("subtexture-ui: {note}");
+    }
+    let pick = |flag: &Option<String>, keys: &[&str], standard: u16| {
+        flag.clone().unwrap_or_else(|| ports.url(keys, standard))
+    };
+    let port = args.port.unwrap_or_else(|| ports.ui());
+    let pand = pick(&args.pand, &["pan"], ports::PAN);
+    let raveld = pick(&args.raveld, &["ravel"], ports::RAVEL);
+    let gitlexd = pick(&args.gitlexd, &["gitlex", "git-lex"], ports::GITLEX);
+    let horaed = pick(&args.horaed, &["horae"], ports::HORAE);
+    let punctumd = pick(&args.punctumd, &["punctum"], ports::PUNCTUM);
+    let syrinx = pick(&args.syrinx, &["syrinx"], ports::SYRINX);
+    let iris = ports.url(&["iris"], 7406);
+    let arke = ports.url(&["arke"], 7407);
+    let copia = ports.url(&["copia"], 8401);
     let web_dir = args.web.clone().unwrap_or_else(default_web_dir);
     let data = args.data.clone().unwrap_or_else(|| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".subtexture-ui")
@@ -111,18 +130,29 @@ async fn main() {
     // (shared/identity.rs).
     let identity = Arc::new(shared::identity::ServiceToken::from_git_lex());
     let shell = Arc::new(Shell {
-        pan: pan::PanState::start(&args.pand, data.join("pan"), Arc::clone(&identity)),
-        ravel: ravel::RavelState::start(&args.raveld),
-        gitlex: gitlex::GitlexState::start(&args.gitlexd, data.join("gitlex")),
-        horae: horae::HoraeState::start(&args.horaed),
-        punctum: punctum::PunctumState::start(&args.punctumd, args.punctum_judge.clone(), Arc::clone(&identity)),
-        system: system::SystemState::start(system::daemons(&args.pand, &args.raveld, &args.gitlexd, &args.horaed, &args.punctumd)),
-        who: who::WhoState::start(&args.syrinx),
+        pan: pan::PanState::start(&pand, data.join("pan"), Arc::clone(&identity)),
+        ravel: ravel::RavelState::start(&raveld),
+        gitlex: gitlex::GitlexState::start(&gitlexd, data.join("gitlex")),
+        horae: horae::HoraeState::start(&horaed),
+        punctum: punctum::PunctumState::start(&punctumd, args.punctum_judge.clone(), Arc::clone(&identity)),
+        system: system::SystemState::start(system::daemons(&system::Addrs {
+            pand: &pand,
+            punctumd: &punctumd,
+            syrinx: &syrinx,
+            raveld: &raveld,
+            gitlexd: &gitlexd,
+            horaed: &horaed,
+            iris: &iris,
+            arke: &arke,
+            copia: &copia,
+        })),
+        who: who::WhoState::start(&syrinx),
         web_dir: web_dir.clone(),
     });
 
     let app = Router::new()
         .route("/", get(index))
+        .route("/api/health", get(api_health))
         .route("/api/sections", get(api_sections))
         .route("/{*asset}", get(static_asset))
         .with_state(Arc::clone(&shell))
@@ -136,19 +166,23 @@ async fn main() {
 
     // Fixed port, and it fails loudly if taken. A front door that quietly
     // moves is a front door nobody can find.
-    let addr = format!("127.0.0.1:{}", args.port);
+    let addr = format!("127.0.0.1:{port}");
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(l) => l,
         Err(e) => {
             eprintln!("subtexture-ui: could not bind {addr}: {e}");
-            eprintln!("Something already holds port {}. Stop it, or pass --port.", args.port);
+            eprintln!("Something already holds port {}. Stop it, or pass --port.", port);
             std::process::exit(1);
         }
     };
     let url = format!("http://{addr}");
     println!("subtexture-ui listening on {url}");
     println!("Frontend served from {}", web_dir.display());
-    println!("pand {}  ·  raveld {}  ·  gitlexd {}  ·  horaed {}  ·  punctumd {}", args.pand, args.raveld, args.gitlexd, args.horaed, args.punctumd);
+    println!("pand {pand}  ·  raveld {raveld}  ·  gitlexd {gitlexd}  ·  horaed {horaed}  ·  punctumd {punctumd}  ·  syrinx {syrinx}");
+    match &ports.source {
+        Some(p) => println!("Ports from {}", p.display()),
+        None => println!("Ports: flags and the standard ports (no stack config read)"),
+    }
     println!("Caches and Pan's save queue in {}", data.display());
     let waiting = shell.pan.waiting();
     if waiting > 0 {
@@ -178,6 +212,13 @@ fn default_web_dir() -> PathBuf {
         }
     }
     cwd.join("web/dist")
+}
+
+/// subtexture-ui's own liveness, for `subtexture up` and `status`. Answers
+/// at once and asks no daemon: a daemon being down is the sections' news,
+/// not a reason to call this server down.
+async fn api_health() -> Response {
+    Json(json!({ "ok": true, "service": "subtexture-ui", "version": env!("CARGO_PKG_VERSION") })).into_response()
 }
 
 /// Which daemons answer. The page switches a section off when its daemon

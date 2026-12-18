@@ -17,6 +17,8 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 futures-util = "0.3"
 open = "5"
+# The stack config, ~/.config/subtexture/config.toml.
+toml = "0.8"
 
 [profile.release]
 opt-level = 3

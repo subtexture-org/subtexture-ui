@@ -26,21 +26,33 @@ pub struct Daemon {
     pub health: &'static str,
 }
 
-/// The daemons the page asks, in the order shown. pand, raveld and gitlexd
-/// come from the command line like the other sections'; the rest listen at
-/// their usual addresses.
-pub fn daemons(pand: &str, raveld: &str, gitlexd: &str, horaed: &str, punctumd: &str) -> Vec<Daemon> {
+/// Where each daemon listens, as the shell resolved it from flags, the
+/// stack config and the standard ports.
+pub struct Addrs<'a> {
+    pub pand: &'a str,
+    pub punctumd: &'a str,
+    pub syrinx: &'a str,
+    pub raveld: &'a str,
+    pub gitlexd: &'a str,
+    pub horaed: &'a str,
+    pub iris: &'a str,
+    pub arke: &'a str,
+    pub copia: &'a str,
+}
+
+/// The daemons the page asks, in the order shown.
+pub fn daemons(a: &Addrs) -> Vec<Daemon> {
     let d = |name, what, url: &str, health| Daemon { name, what, url: url.trim_end_matches('/').to_string(), health };
     vec![
-        d("pand", "images, captions, embeddings", pand, "/pan/health"),
-        d("punctumd", "taste trials", punctumd, "/punctum/health"),
-        d("syrinx", "queries across stores", "http://127.0.0.1:7405", "/syrinx/health"),
-        d("raveld", "transcripts and memory", raveld, "/ravel/health"),
-        d("gitlexd", "soul graphs", gitlexd, "/git-lex/health"),
-        d("horae", "render queue", horaed, "/horae/health"),
-        d("iris", "the door to the image models", "http://127.0.0.1:1215", "/iris/health"),
-        d("arke", "render servers", "http://127.0.0.1:1216", "/health"),
-        d("copia", "image sets", "http://127.0.0.1:8882", "/copia/health"),
+        d("pand", "images, captions, embeddings", a.pand, "/pan/health"),
+        d("punctumd", "taste trials", a.punctumd, "/punctum/health"),
+        d("syrinx", "queries across stores", a.syrinx, "/syrinx/health"),
+        d("raveld", "transcripts and memory", a.raveld, "/ravel/health"),
+        d("gitlexd", "soul graphs", a.gitlexd, "/git-lex/health"),
+        d("horae", "render queue", a.horaed, "/horae/health"),
+        d("iris", "the door to the image models", a.iris, "/iris/health"),
+        d("arke", "render servers", a.arke, "/health"),
+        d("copia", "image sets", a.copia, "/copia/health"),
     ]
 }
 

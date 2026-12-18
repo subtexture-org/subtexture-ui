@@ -25,7 +25,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-pub const DEFAULT_URL: &str = "http://127.0.0.1:1220";
 
 /// How long a queue answer is good for before horaed is asked again.
 const FRESH: Duration = Duration::from_secs(4);
