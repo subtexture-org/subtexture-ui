@@ -92,6 +92,11 @@
     return v == null ? '' : String(v)
   }
 
+  const pending = (c: Control) => c.target != null && c.target !== c.value
+  // A change that waits for a restart stays "changing" with no time to check
+  // back: it waits for a person, so it is drawn as waiting, not as busy.
+  const waitsForPerson = (c: Control) => c.state === 'changing' && pending(c) && c.retryAfterMs == null
+
   function price(c: Control): string {
     const k = c.costs
     if (!k || k.amount == null) return ''
@@ -218,20 +223,27 @@
           <p class="empty">iris offers no controls.</p>
         {:else}
           <table>
-            <thead><tr><th>control</th><th>now</th><th>state</th><th>cost</th><th></th></tr></thead>
+            <thead><tr><th>control</th><th>now</th><th>state</th><th>cost</th><th>change</th></tr></thead>
             <tbody>
               {#each controls.controls as c}
                 <tr>
                   <td class="name" title={c.help ?? c.id}>{c.label ?? c.id}</td>
-                  <td>{shown(c.value, c)}{c.target != null && c.target !== c.value ? ` → ${shown(c.target, c)}` : ''}</td>
-                  <td class:err={c.state === 'failed'} class:dim={c.state === 'ready'}>{c.state ?? ''}{c.detail ? ` · ${c.detail}` : ''}</td>
+                  <td>
+                    {shown(c.value, c)}
+                    {#if pending(c)}<span class="pending">→ {shown(c.target, c)}{c.needsRestart ? ' after restart' : ''}</span>{/if}
+                  </td>
+                  <td class:err={c.state === 'failed'} class:dim={c.state === 'ready'} class:wait={waitsForPerson(c)}>
+                    {waitsForPerson(c) ? 'waiting for a restart' : (c.state ?? '')}{c.detail ? ` · ${c.detail}` : ''}
+                  </td>
                   <td>{price(c)}</td>
-                  <td class="dim">{c.needsRestart ? 'needs restart' : ''}</td>
+                  <td class="dim" title={c.cannotChangeReason ?? ''}>
+                    {#if c.canChange === false}not from here{c.cannotChangeReason ? ` · ${c.cannotChangeReason}` : ''}{:else}{c.needsRestart ? 'takes effect at restart' : ''}{/if}
+                  </td>
                 </tr>
               {/each}
             </tbody>
           </table>
-          <p class="meta">Shown only. Changing them from here comes with the browser pass.</p>
+          <p class="meta">Shown only for now. Changing them from here comes with the browser pass.</p>
         {/if}
       </section>
 
@@ -272,5 +284,7 @@
   .dim { color: var(--ink-faint); }
   .empty, .state { color: var(--ink-faint); font-size: 0.82rem; }
   .foot { margin-top: 1rem; }
+  .pending { margin-left: 0.4rem; color: var(--warn); }
+  .wait { color: var(--warn); }
   .idle { margin-top: 0.5rem; white-space: normal; max-width: 48rem; }
 </style>

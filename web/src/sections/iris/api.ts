@@ -62,6 +62,15 @@ export interface Control {
   costs?: { amount?: number; currency?: string; per?: string } | null
   needsRestart?: boolean
   source?: string
+  group?: string
+  /** Whether this caller may change it, and if not, why. */
+  canChange?: boolean
+  cannotChangeReason?: string
+  /** How soon to read it again while changing; null when it waits for a
+   *  person (a restart), not a timer. */
+  retryAfterMs?: number | null
+  confirm?: string
+  actionLabel?: string
 }
 
 export interface Controls {
