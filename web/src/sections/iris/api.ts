@@ -31,6 +31,10 @@ export interface Sidecar {
   age_s?: number
   tier?: string
   models?: Record<string, string>
+  /** The model a helper names, and where and how it runs, when it says. */
+  model?: string
+  provider?: string
+  backend?: string
   ready?: Record<string, boolean>
   local_models_load_at_boot?: boolean
 }

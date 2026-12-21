@@ -169,13 +169,14 @@
       <section class="wide">
         <h2>Servers <span class="sub">{servers.filter((s) => s.up).length} of {servers.length} answering</span></h2>
         <table>
-          <thead><tr><th></th><th>server</th><th>where</th><th class="num">answers in</th><th>checked</th><th>last answer</th></tr></thead>
+          <thead><tr><th></th><th>server</th><th>model</th><th>where</th><th class="num">answers in</th><th>checked</th><th>last answer</th></tr></thead>
           <tbody>
             {#each servers as s}
               <tr class:down={!s.up}>
                 <td><span class="dot" class:live={s.up && s.enabled !== false} class:dead={!s.up && s.enabled !== false}></span></td>
                 <td class="name">{s.name}{s.enabled === false ? ' (off)' : ''}</td>
-                <td>{where(s.url)}</td>
+                <td class="model">{s.model ?? (s.models ? 'the models above' : '')}{s.backend ? ` · ${s.backend}` : ''}</td>
+                <td>{s.provider ? `${s.provider} · ` : ''}{where(s.url)}</td>
                 <td class="num">{secs(s.ms)}</td>
                 <td class="dim">{age(s.age_s)}</td>
                 <td class:err={s.answer && s.answer.ok === false}>
@@ -284,6 +285,7 @@
   .dim { color: var(--ink-faint); }
   .empty, .state { color: var(--ink-faint); font-size: 0.82rem; }
   .foot { margin-top: 1rem; }
+  .model { font-family: var(--mono); font-size: 0.75rem; }
   .pending { margin-left: 0.4rem; color: var(--warn); }
   .wait { color: var(--warn); }
   .idle { margin-top: 0.5rem; white-space: normal; max-width: 48rem; }
