@@ -4,7 +4,7 @@
 //! For each daemon: whether it answers and how fast, its version, its auth
 //! mode, how long it has been up, what it did in the last two hours
 //! (`last2h`, the activity window the daemons share: 24 buckets of five
-//! minutes, processed and failed), and the last answer it had from the
+//! minutes; shown as worked, failed and total), and the last answer it had from the
 //! daemons and servers it depends on (`upstreamLastAnswer`). It only reads
 //! `/health`, so it needs no grant and cannot change anything.
 //!
@@ -102,16 +102,20 @@ pub struct Row {
     pub ok: Option<bool>,
     /// What it names as the trouble: iris's `down`, raveld's `failing`.
     pub trouble: Vec<String>,
+    /// The kinds of work it is set up to do (`configuredCapabilities`), when
+    /// it says. A kind called for that is not among them is not set up.
+    pub configured: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Debug, Default, Clone, PartialEq)]
 pub struct Activity {
-    pub processed: u64,
+    pub worked: u64,
     pub failed: u64,
+    pub total: u64,
     pub p95_ms: Option<f64>,
     pub mean_ms: Option<f64>,
     /// Oldest first. Empty when the daemon gives only totals.
-    pub processed_buckets: Vec<u64>,
+    pub worked_buckets: Vec<u64>,
     pub failed_buckets: Vec<u64>,
     pub bucket_seconds: Option<u64>,
     pub bucket_start_epoch: Option<u64>,
@@ -121,6 +125,9 @@ pub struct Activity {
 pub struct Kind {
     pub kind: String,
     pub activity: Activity,
+    /// Called for, but not among the daemon's configured capabilities: a
+    /// caller asking for something switched off, not the daemon failing.
+    pub not_set_up: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -129,6 +136,9 @@ pub struct Upstream {
     pub ok: Option<bool>,
     pub at: Option<String>,
     pub detail: Option<String>,
+    /// The upstream's own word for its state, such as `up` or `busy`. Busy
+    /// means it is in a call, which is normal.
+    pub status: Option<String>,
 }
 
 /// Every daemon asked at once; the page gets them back in the list's order.
@@ -191,8 +201,16 @@ pub fn read_health(row: &mut Row, v: &Value) {
     row.auth_mode = s("authMode").or_else(|| v.pointer("/identity/auth_mode").and_then(Value::as_str).map(str::to_string));
     row.started_at = s("startedAt").or_else(|| s("started"));
     row.uptime_secs = v.get("uptime_secs").or_else(|| v.get("uptimeSeconds")).and_then(Value::as_u64);
+    row.configured = v.get("configuredCapabilities").and_then(Value::as_array).map(|a| {
+        a.iter().filter_map(Value::as_str).map(str::to_string).collect()
+    });
     if let Some(l) = v.get("last2h").filter(|l| l.is_object()) {
-        let (total, kinds) = read_last2h(l);
+        let (total, mut kinds) = read_last2h(l);
+        if let Some(c) = &row.configured {
+            for k in &mut kinds {
+                k.not_set_up = !set_up(&k.kind, c);
+            }
+        }
         row.last2h = Some(total);
         row.kinds = kinds;
     }
@@ -221,24 +239,34 @@ fn upstream(name: &str, a: &Value) -> Upstream {
         ok: a.get("ok").and_then(Value::as_bool),
         at: a.get("at").and_then(Value::as_str).map(str::to_string),
         detail: a.get("detail").and_then(Value::as_str).map(str::to_string),
+        status: a.get("status").and_then(Value::as_str).map(str::to_string),
     }
+}
+
+/// A kind of work is set up when it, or any part of its name, is one of the
+/// configured capabilities: `percept/embed` is set up by `embed`, `gen/ltx`
+/// by `gen`.
+fn set_up(kind: &str, configured: &[String]) -> bool {
+    configured.iter().any(|c| c == kind || kind.split('/').any(|part| part == c))
 }
 
 /// `last2h` comes in two shapes: one activity at the top, or `byKind` with an
 /// activity per kind of work (or a bare count per kind). The total is the top
 /// one when there is one, else the kinds added up bucket by bucket.
+/// By the stack's standard, `processed` counts only the calls that worked and
+/// `failed` the ones that did not, so the total is the two added.
 pub fn read_last2h(l: &Value) -> (Activity, Vec<Kind>) {
     let mut kinds = Vec::new();
     if let Some(by) = l.get("byKind").and_then(Value::as_object) {
         for (k, a) in by {
             let activity = match a.as_u64() {
-                Some(n) => Activity { processed: n, ..Default::default() },
+                Some(n) => Activity { worked: n, total: n, ..Default::default() },
                 None => activity(a),
             };
-            kinds.push(Kind { kind: k.clone(), activity });
+            kinds.push(Kind { kind: k.clone(), activity, not_set_up: false });
         }
     }
-    kinds.sort_by(|a, b| b.activity.processed.cmp(&a.activity.processed).then(a.kind.cmp(&b.kind)));
+    kinds.sort_by(|a, b| b.activity.total.cmp(&a.activity.total).then(a.kind.cmp(&b.kind)));
     let total = if l.get("processed").is_some() {
         activity(l)
     } else {
@@ -248,9 +276,10 @@ pub fn read_last2h(l: &Value) -> (Activity, Vec<Kind>) {
             ..Default::default()
         };
         for k in &kinds {
-            t.processed += k.activity.processed;
+            t.worked += k.activity.worked;
             t.failed += k.activity.failed;
-            add(&mut t.processed_buckets, &k.activity.processed_buckets);
+            t.total += k.activity.total;
+            add(&mut t.worked_buckets, &k.activity.worked_buckets);
             add(&mut t.failed_buckets, &k.activity.failed_buckets);
         }
         t
@@ -270,13 +299,18 @@ fn add(into: &mut Vec<u64>, from: &[u64]) {
 fn activity(a: &Value) -> Activity {
     let u = |k: &str| a.get(k).and_then(Value::as_u64);
     let f = |k: &str| a.get(k).and_then(Value::as_f64);
-    let list = |k: &str| a.get(k).and_then(Value::as_array).map(|x| x.iter().map(|n| n.as_u64().unwrap_or(0)).collect()).unwrap_or_default();
+    let list = |k: &str| -> Vec<u64> {
+        a.get(k).and_then(Value::as_array).map(|x| x.iter().map(|n| n.as_u64().unwrap_or(0)).collect()).unwrap_or_default()
+    };
+    let failed = u("failed").unwrap_or(0);
+    let worked = u("processed").unwrap_or(0);
     Activity {
-        processed: u("processed").unwrap_or(0),
-        failed: u("failed").unwrap_or(0),
+        worked,
+        failed,
+        total: worked + failed,
         p95_ms: f("p95Ms"),
         mean_ms: f("meanMs"),
-        processed_buckets: list("processedBuckets"),
+        worked_buckets: list("processedBuckets"),
         failed_buckets: list("failedBuckets"),
         bucket_seconds: u("bucketSeconds"),
         bucket_start_epoch: u("bucketStartEpoch"),
@@ -292,7 +326,7 @@ mod tests {
     fn a_flat_window_is_its_own_total() {
         let (t, k) = read_last2h(&json!({"bucketSeconds": 300, "processed": 5, "failed": 1, "p95Ms": 12.5,
             "processedBuckets": [1, 4], "failedBuckets": [0, 1]}));
-        assert_eq!((t.processed, t.failed, t.p95_ms, t.processed_buckets), (5, 1, Some(12.5), vec![1, 4]));
+        assert_eq!((t.worked, t.failed, t.total, t.p95_ms, t.worked_buckets), (5, 1, 6, Some(12.5), vec![1, 4]));
         assert!(k.is_empty());
     }
 
@@ -301,16 +335,37 @@ mod tests {
         let (t, k) = read_last2h(&json!({"bucketSeconds": 300, "byKind": {
             "caption": {"processed": 3, "failed": 1, "processedBuckets": [1, 2], "failedBuckets": [1, 0]},
             "embed": {"processed": 4, "failed": 0, "processedBuckets": [4, 0], "failedBuckets": [0, 0]}}}));
-        assert_eq!((t.processed, t.failed), (7, 1));
-        assert_eq!(t.processed_buckets, vec![5, 2]);
-        assert_eq!(k[0].kind, "embed");
+        assert_eq!((t.worked, t.failed), (7, 1));
+        assert_eq!(t.worked_buckets, vec![5, 2]);
+        assert_eq!((t.total, k[0].kind.as_str()), (8, "caption"));
     }
 
     #[test]
     fn a_kind_given_as_a_bare_count_is_a_count() {
         let (t, k) = read_last2h(&json!({"processed": 9, "failed": 0, "byKind": {"directory": 7, "git-lex": 2}}));
-        assert_eq!(t.processed, 9);
-        assert_eq!((k[0].kind.as_str(), k[0].activity.processed), ("directory", 7));
+        assert_eq!(t.worked, 9);
+        assert_eq!((k[0].kind.as_str(), k[0].activity.worked), ("directory", 7));
+    }
+
+    #[test]
+    fn a_kind_outside_the_configured_capabilities_is_not_set_up() {
+        let mut r = Row { name: "iris".into(), ..Default::default() };
+        read_health(&mut r, &json!({"ok": true, "configuredCapabilities": ["embed", "gen", "render"],
+            "last2h": {"processed": 9, "failed": 6, "byKind": {
+                "percept/depth": {"processed": 5, "failed": 5},
+                "gen/ltx": {"processed": 2, "failed": 1},
+                "percept/embed": {"processed": 2, "failed": 0}}}}));
+        let by = |n: &str| r.kinds.iter().find(|k| k.kind == n).unwrap();
+        assert!(by("percept/depth").not_set_up);
+        assert!(!by("gen/ltx").not_set_up && !by("percept/embed").not_set_up);
+        assert_eq!(r.last2h.unwrap().total, 15);
+    }
+
+    #[test]
+    fn an_upstream_keeps_its_own_status() {
+        let mut r = Row::default();
+        read_health(&mut r, &json!({"ok": true, "upstreamLastAnswer": {"irisd": {"ok": true, "status": "busy"}}}));
+        assert_eq!(r.upstream[0].status.as_deref(), Some("busy"));
     }
 
     #[test]

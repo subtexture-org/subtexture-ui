@@ -7,11 +7,12 @@
   import type { SectionProps } from '../../shared/sections'
 
   interface Activity {
-    processed: number
+    worked: number
     failed: number
+    total: number
     p95_ms: number | null
     mean_ms: number | null
-    processed_buckets: number[]
+    worked_buckets: number[]
     failed_buckets: number[]
     bucket_seconds: number | null
   }
@@ -27,8 +28,8 @@
     uptime_secs: number | null
     started_at: string | null
     last2h: Activity | null
-    kinds: { kind: string; activity: Activity }[]
-    upstream: { name: string; ok: boolean | null; at: string | null; detail: string | null }[]
+    kinds: { kind: string; activity: Activity; not_set_up: boolean }[]
+    upstream: { name: string; ok: boolean | null; at: string | null; detail: string | null; status: string | null }[]
     ok: boolean | null
     trouble: string[]
   }
@@ -77,17 +78,29 @@
 
   // Bars scaled to the row's own busiest bucket; failures drawn on top.
   function bars(a: Activity) {
-    const n = a.processed_buckets.length
-    const top = Math.max(1, ...a.processed_buckets.map((p, i) => p + (a.failed_buckets[i] ?? 0)))
-    return a.processed_buckets.map((p, i) => {
+    const n = a.worked_buckets.length
+    const top = Math.max(1, ...a.worked_buckets.map((p, i) => p + (a.failed_buckets[i] ?? 0)))
+    return a.worked_buckets.map((p, i) => {
       const f = a.failed_buckets[i] ?? 0
       return { x: (i * 96) / Math.max(n, 1), w: 96 / Math.max(n, 1) - 0.8, p: (p / top) * 18, f: (f / top) * 18 }
     })
   }
 
   const failing = (r: Row) => r.upstream.filter((u) => u.ok === false)
-  // Answering, but more than one job in ten failed in the last two hours.
-  const struggling = (r: Row) => !!r.last2h && r.last2h.failed * 10 > r.last2h.processed + r.last2h.failed
+  // Kinds that failed, split into ones a person should look at and ones the
+  // daemon is not set up for (a caller asking for something switched off).
+  const failedKinds = (r: Row) => r.kinds.filter((k) => k.activity.failed > 0 && !k.not_set_up).sort((a, b) => b.activity.failed - a.activity.failed)
+  const notSetUp = (r: Row) => r.kinds.filter((k) => k.not_set_up && k.activity.total > 0)
+  const notSetUpFailed = (r: Row) => notSetUp(r).reduce((n, k) => n + k.activity.failed, 0)
+  const notSetUpTotal = (r: Row) => notSetUp(r).reduce((n, k) => n + k.activity.total, 0)
+  const short = (kind: string) => kind.replace(/^percept\//, '')
+  // Answering, but more than one job in ten failed in the last two hours,
+  // leaving out calls for kinds the daemon is not set up to do.
+  const struggling = (r: Row) => {
+    if (!r.last2h) return false
+    const failed = r.last2h.failed - notSetUpFailed(r)
+    return failed * 10 > r.last2h.total - notSetUpTotal(r)
+  }
   // Answering, but saying it is not ok, or an upstream failing, or struggling.
   const amber = (r: Row) => r.up && (r.ok === false || failing(r).length > 0 || struggling(r))
   const upCount = $derived(rows ? rows.filter((r) => r.up).length : 0)
@@ -126,11 +139,16 @@
                 <td>{since(r)}</td>
                 <td class="num">
                   {#if r.last2h}
-                    {r.last2h.processed}{#if r.last2h.failed}<span class="bad"> · {r.last2h.failed} failed</span>{/if}
+                    {@const fk = failedKinds(r)}
+                    {@const ns = notSetUp(r)}
+                    {@const realFailed = r.last2h.failed - notSetUpFailed(r)}
+                    <span title="{r.last2h.worked} worked, {r.last2h.failed} failed, {r.last2h.total} in all">{r.last2h.worked} of {r.last2h.total} worked</span>
+                    {#if realFailed > 0}<div class="bad sub">{realFailed} failed{#if fk.length}: {fk.slice(0, 3).map((k) => `${short(k.kind)} ${k.activity.failed}`).join(', ')}{/if}</div>{/if}
+                    {#if ns.length}<div class="dim sub">not set up: {ns.map((k) => `${short(k.kind)} ${k.activity.total}`).join(', ')}</div>{/if}
                   {:else}<span class="dim">—</span>{/if}
                 </td>
                 <td>
-                  {#if r.last2h && r.last2h.processed_buckets.length}
+                  {#if r.last2h && r.last2h.worked_buckets.length}
                     <svg viewBox="0 0 96 18" width="96" height="18" aria-label="the last two hours, five minutes a bar">
                       {#each bars(r.last2h) as b}
                         <rect x={b.x} y={18 - b.p - b.f} width={b.w} height={b.p} class="p" />
@@ -142,7 +160,7 @@
                 <td class="num">{r.last2h ? ms(r.last2h.p95_ms) : '—'}</td>
                 <td>
                   {#each r.upstream as u (u.name)}
-                    <span class="up" class:bad={u.ok === false} title={u.detail ?? u.at ?? ''}>{u.name}</span>
+                    <span class="up" class:bad={u.ok === false} title={u.detail ?? u.at ?? ''}>{u.name}{#if u.status === 'busy'}<span class="dim"> · in a call</span>{/if}</span>
                   {/each}
                 </td>
               {/if}
@@ -155,7 +173,7 @@
                   {#each r.kinds as k (k.kind)}
                     <div class="kind">
                       <span class="kname">{k.kind}</span>
-                      {k.activity.processed}{#if k.activity.failed}<span class="bad"> · {k.activity.failed} failed</span>{/if}
+                      {k.activity.worked} of {k.activity.total} worked{#if k.not_set_up}<span class="dim"> · not set up</span>{:else if k.activity.failed}<span class="bad"> · {k.activity.failed} failed</span>{/if}
                       {#if k.activity.p95_ms}<span class="dim"> · p95 {ms(k.activity.p95_ms)}</span>{/if}
                     </div>
                   {/each}
@@ -168,7 +186,7 @@
           {/each}
         </tbody>
       </table>
-      <p class="dim foot">Click a row for its kinds of work and the detail of any failing upstream. A dash is a field the daemon does not send.</p>
+      <p class="dim foot">Click a row for its kinds of work and the detail of any failing upstream. "Not set up" is work a caller asked for that the daemon is switched off for; it does not turn a row amber. A dash is a field the daemon does not send.</p>
     {/if}
   </main>
 </div>
@@ -204,4 +222,5 @@
   .kind { margin: 0.2rem 0; }
   .kname { display: inline-block; min-width: 8rem; color: var(--ink-soft); }
   .foot { margin-top: 1rem; font-size: 0.75rem; }
+  .sub { font-size: 0.72rem; text-align: right; }
 </style>
