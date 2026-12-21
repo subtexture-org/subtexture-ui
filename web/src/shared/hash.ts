@@ -4,14 +4,14 @@
 // screen, and the shell remembers each section's last address so switching
 // back lands where you left it.
 
-export type SectionId = 'pan' | 'ravel' | 'gitlex' | 'horae' | 'punctum' | 'system'
+export type SectionId = 'pan' | 'ravel' | 'gitlex' | 'horae' | 'iris' | 'punctum' | 'system'
 
 const last: Partial<Record<SectionId, string>> = {}
 
 /** Which section the address bar names, if any. */
 export function hashSection(): SectionId | null {
   const s = location.hash.replace(/^#/, '').split('/')[0]
-  return s === 'pan' || s === 'ravel' || s === 'gitlex' || s === 'horae' || s === 'punctum' || s === 'system' ? s : null
+  return s === 'pan' || s === 'ravel' || s === 'gitlex' || s === 'horae' || s === 'iris' || s === 'punctum' || s === 'system' ? s : null
 }
 
 /** This section's part of the address, split on "/", decoded. Empty when
