@@ -247,7 +247,7 @@ fn upstream(name: &str, a: &Value) -> Upstream {
 /// configured capabilities: `percept/embed` is set up by `embed`, `gen/ltx`
 /// by `gen`.
 fn set_up(kind: &str, configured: &[String]) -> bool {
-    configured.iter().any(|c| c == kind || kind.split('/').any(|part| part == c))
+    configured.iter().any(|c| kind == c || kind.strip_prefix(c.as_str()).is_some_and(|rest| rest.starts_with('/')))
 }
 
 /// `last2h` comes in two shapes: one activity at the top, or `byKind` with an
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn a_kind_outside_the_configured_capabilities_is_not_set_up() {
         let mut r = Row { name: "iris".into(), ..Default::default() };
-        read_health(&mut r, &json!({"ok": true, "configuredCapabilities": ["embed", "gen", "render"],
+        read_health(&mut r, &json!({"ok": true, "configuredCapabilities": ["percept/embed", "gen", "render"],
             "last2h": {"processed": 9, "failed": 6, "byKind": {
                 "percept/depth": {"processed": 5, "failed": 5},
                 "gen/ltx": {"processed": 2, "failed": 1},
@@ -359,6 +359,16 @@ mod tests {
         assert!(by("percept/depth").not_set_up);
         assert!(!by("gen/ltx").not_set_up && !by("percept/embed").not_set_up);
         assert_eq!(r.last2h.unwrap().total, 15);
+    }
+
+    #[test]
+    fn set_up_is_an_exact_name_or_a_name_and_a_slash() {
+        let c = vec!["embed".to_string(), "gen".to_string()];
+        assert!(set_up("embed", &c));
+        assert!(set_up("gen/ltx", &c));
+        // A name matching only one part of a kind does not set it up.
+        assert!(!set_up("percept/embed", &c));
+        assert!(!set_up("generate", &c));
     }
 
     #[test]

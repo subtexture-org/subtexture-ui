@@ -54,14 +54,17 @@
       .sort((x, y) => total(y.a) - total(x.a) || x.kind.localeCompare(y.kind))
   })
 
-  // A kind like percept/depth or gen/ltx belongs to the capability named by
-  // either part.
+  // A kind is set up when iris names it exactly, or names what it starts
+  // with: gen covers every gen/<kind>.
   function setUp(kind: string): boolean {
-    if (configured.has(kind)) return true
-    return kind.split('/').some((p) => configured.has(p))
+    return [...configured].some((c) => kind === c || kind.startsWith(c + '/'))
   }
   const busy = $derived(kinds.filter((k) => total(k.a) > 0))
-  const idle = $derived(kinds.filter((k) => total(k.a) === 0))
+  // A name that only covers other kinds (gen, for gen/ltx) is quiet only
+  // when every kind it covers is.
+  const idle = $derived(
+    kinds.filter((k) => total(k.a) === 0 && !busy.some((b) => b.kind.startsWith(k.kind + '/'))),
+  )
   const total = (a?: Activity) => (a?.processed ?? 0) + (a?.failed ?? 0)
   const num = (x?: number) => (x ?? 0).toLocaleString()
   const secs = (ms?: number) => (ms == null ? '' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
