@@ -9,6 +9,7 @@
   import RavelSection from './sections/ravel/RavelSection.svelte'
   import GitlexSection from './sections/gitlex/GitlexSection.svelte'
   import HoraeSection from './sections/horae/HoraeSection.svelte'
+  import IrisSection from './sections/iris/IrisSection.svelte'
   import PunctumSection from './sections/punctum/PunctumSection.svelte'
   import SystemSection from './sections/system/SystemSection.svelte'
   import { hashSection, rememberHash, showSection, type SectionId } from './shared/hash'
@@ -21,13 +22,14 @@
     { id: 'gitlex', title: 'git-lex', daemon: 'gitlexd' },
     { id: 'horae', title: 'horae', daemon: 'horaed' },
     { id: 'punctum', title: 'punctum', daemon: 'punctumd' },
+    { id: 'iris', title: 'iris', daemon: 'iris' },
     { id: 'system', title: 'system', daemon: 'subtexture-ui' },
   ]
 
   let health = $state<Sections | null>(null)
   let healthError = $state<string | null>(null)
   let active = $state<SectionId | null>(null)
-  let opened = $state<Record<SectionId, boolean>>({ pan: false, ravel: false, gitlex: false, horae: false, punctum: false, system: false })
+  let opened = $state<Record<SectionId, boolean>>({ pan: false, ravel: false, gitlex: false, horae: false, iris: false, punctum: false, system: false })
 
   // System reads every daemon itself, so it is on whenever this server is.
   const up = (id: SectionId) => (id === 'system' ? !!health : !!health?.[id]?.up)
@@ -118,6 +120,9 @@
     {/if}
     {#if opened.horae}
       <div class="sec" class:hidden={active !== 'horae'}><HoraeSection active={active === 'horae'} /></div>
+    {/if}
+    {#if opened.iris}
+      <div class="sec" class:hidden={active !== 'iris'}><IrisSection active={active === 'iris'} /></div>
     {/if}
     {#if opened.punctum}
       <div class="sec" class:hidden={active !== 'punctum'}><PunctumSection active={active === 'punctum'} /></div>
