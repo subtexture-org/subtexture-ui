@@ -158,6 +158,24 @@ fn check_store(store: &str) -> Result<(), Response> {
     if valid_store(store) { Ok(()) } else { Err(err(StatusCode::BAD_REQUEST, format!("`{store}` is not a store; a store is org/store"))) }
 }
 
+/// `?store=org/name` on a media route. An id can live in more than one store
+/// (an export keeps the ids it copies), and pand answers a bare id held in
+/// two stores with 400 ambiguous, so the page names the store whenever it
+/// knows it.
+#[derive(Deserialize)]
+struct InStore {
+    store: Option<String>,
+}
+
+/// The query string to hand pand: empty when no store was named, else
+/// `?store=org/name` once the name is checked.
+fn in_store(q: &InStore) -> Result<String, Response> {
+    match q.store.as_deref() {
+        None | Some("") => Ok(String::new()),
+        Some(st) => check_store(st).map(|_| format!("?store={st}")),
+    }
+}
+
 fn check(id: &str) -> Result<(), Response> {
     if valid_id(id) { Ok(()) } else { Err(err(StatusCode::BAD_REQUEST, format!("`{id}` is not an id"))) }
 }
@@ -656,22 +674,24 @@ async fn pass_bytes(s: &PanState, path: String) -> Response {
     }
 }
 
-async fn api_thumb(State(s): S, AxPath(id): AxPath<String>) -> Response {
-    if let Err(r) = check(&id) {
-        return r;
-    }
-    pass_bytes(&s, format!("/media/{id}/thumbnail")).await
+async fn api_thumb(State(s): S, AxPath(id): AxPath<String>, Query(q): Query<InStore>) -> Response {
+    let st = match check(&id).and_then(|_| in_store(&q)) {
+        Ok(st) => st,
+        Err(r) => return r,
+    };
+    pass_bytes(&s, format!("/media/{id}/thumbnail{st}")).await
 }
 
 /// The full file, streamed. Images and videos alike: a video needs the
 /// browser's Range requests answered (Safari will not play one otherwise),
 /// and nothing here should hold megabytes in memory to pass them on.
-async fn api_media(State(s): S, AxPath(id): AxPath<String>, headers: HeaderMap) -> Response {
-    if let Err(r) = check(&id) {
-        return r;
-    }
+async fn api_media(State(s): S, AxPath(id): AxPath<String>, Query(q): Query<InStore>, headers: HeaderMap) -> Response {
+    let st = match check(&id).and_then(|_| in_store(&q)) {
+        Ok(st) => st,
+        Err(r) => return r,
+    };
     let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
-    match s.pand.stream(&format!("/media/{id}"), range).await {
+    match s.pand.stream(&format!("/media/{id}{st}"), range).await {
         Ok(r) => {
             let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::OK);
             let mut out = Response::builder().status(status);
@@ -738,11 +758,12 @@ async fn api_poses(State(s): S, AxPath((org, store, id)): AxPath<(String, String
     }
 }
 
-async fn api_facts(State(s): S, AxPath(id): AxPath<String>) -> Response {
-    if let Err(r) = check(&id) {
-        return r;
-    }
-    match s.pand.get(&format!("/media/{id}/facts")).await {
+async fn api_facts(State(s): S, AxPath(id): AxPath<String>, Query(q): Query<InStore>) -> Response {
+    let st = match check(&id).and_then(|_| in_store(&q)) {
+        Ok(st) => st,
+        Err(r) => return r,
+    };
+    match s.pand.get(&format!("/media/{id}/facts{st}")).await {
         Ok(v) => Json(v).into_response(),
         // An id pand does not know is a 404 here too, not a broken pand: the
         // find box tells the two apart.
@@ -754,6 +775,16 @@ async fn api_facts(State(s): S, AxPath(id): AxPath<String>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_store_for_pand_only_when_given_one() {
+        let q = |s: Option<&str>| in_store(&InStore { store: s.map(String::from) });
+        assert_eq!(q(None).ok().as_deref(), Some(""));
+        assert_eq!(q(Some("")).ok().as_deref(), Some(""));
+        assert_eq!(q(Some("org/name")).ok().as_deref(), Some("?store=org/name"));
+        assert!(q(Some("org/name&x=1")).is_err());
+        assert!(q(Some("nostore")).is_err());
+    }
 
     #[test]
     fn names_stores_by_folder() {

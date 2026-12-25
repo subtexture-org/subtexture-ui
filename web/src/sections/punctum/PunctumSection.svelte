@@ -263,7 +263,7 @@
     slate.images ??= Promise.all(
       slate.candidates.map(async (c) => {
         const img = new Image()
-        img.src = media(c.mediaId)
+        img.src = media(c.mediaId, c.mediaStore)
         img.alt = ''
         img.draggable = false
         try {

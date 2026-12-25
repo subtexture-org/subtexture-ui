@@ -240,6 +240,19 @@ fn media_id(iri: &str) -> Option<&str> {
     valid_part(id).then_some(id)
 }
 
+/// The Pan store inside a full image address,
+/// `https://subtexture.org/<org>/<name>/pan/Image/<id>`, so the page can name
+/// it when it asks for the picture. A short address carries none.
+fn media_store(iri: &str) -> Option<String> {
+    let t = iri.trim_start_matches('<').trim_end_matches('>');
+    let head = t[..t.rfind("/pan/Image/")?].trim_end_matches('/');
+    let mut parts = head.rsplitn(3, '/');
+    let (name, org) = (parts.next()?, parts.next()?);
+    parts.next()?;
+    let store = format!("{org}/{name}");
+    valid_store(&store).then_some(store)
+}
+
 /// A set address goes into a query string as is, less what would end it.
 fn escape_query(s: &str) -> String {
     s.replace('%', "%25").replace('&', "%26").replace('#', "%23").replace('?', "%3F").replace('+', "%2B").replace(' ', "%20")
@@ -303,6 +316,7 @@ fn normalise(rows: &Value) -> Vec<Value> {
                 out.push(json!({
                     "imageId": image.trim_start_matches('<').trim_end_matches('>'),
                     "mediaId": media_id(image)?,
+                    "mediaStore": media_store(image),
                     "slotIndex": c.get("slotIndex").and_then(Value::as_u64).unwrap_or(i as u64),
                     "priorScore": c.get("priorScore").cloned().unwrap_or(Value::Null),
                 }));
@@ -362,6 +376,14 @@ async fn api_reject(State(s): S, Json(body): Json<Value>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_store_comes_out_of_a_full_image_address_only() {
+        assert_eq!(media_store("https://subtexture.org/o/s/pan/Image/abc123").as_deref(), Some("o/s"));
+        assert_eq!(media_store("<https://subtexture.org/o/s/pan/Image/abc123>").as_deref(), Some("o/s"));
+        assert_eq!(media_store("<pan/Image/abc123>"), None);
+        assert_eq!(media_store("https://subtexture.org/x/y/pan/ImageSet/a"), None);
+    }
 
     #[test]
     fn media_id_comes_out_of_any_spelling_of_an_image_address() {

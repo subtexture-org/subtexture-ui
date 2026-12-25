@@ -2,7 +2,7 @@
 // through /api/punctum to punctumd; the pictures and the list of sets are
 // Pan's, by address, as any page could load them.
 
-export type Cand = { imageId: string; mediaId: string; slotIndex: number; priorScore: number | null }
+export type Cand = { imageId: string; mediaId: string; mediaStore?: string | null; slotIndex: number; priorScore: number | null }
 export type Slate = {
   samplingStrategy: string | null
   stimulusId: string | null
@@ -51,4 +51,6 @@ export const getSets = (store: string) => json<PanIndex>(`/api/pan/stores/${part
 /** The set's full address, as punctumd and Pan name it. */
 export const setIri = (store: string, name: string) => `https://subtexture.org/${store}/pan/ImageSet/${name}`
 
-export const media = (id: string) => `/api/pan/media/${encodeURIComponent(id)}`
+/** A picture by id, naming its Pan store when known: an id can be held by more than one. */
+export const media = (id: string, store?: string | null) =>
+  `/api/pan/media/${encodeURIComponent(id)}${store ? `?store=${encodeURIComponent(store)}` : ''}`

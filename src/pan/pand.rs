@@ -206,12 +206,13 @@ impl Pand {
         Ok((rows, snapshot))
     }
 
-    pub async fn set(&self, id: &str, fields: Value) -> Result<(), String> {
-        self.post(&format!("/media/{id}/set"), fields).await
+    /// Marks name their store: an id can be held by more than one.
+    pub async fn set(&self, store: &str, id: &str, fields: Value) -> Result<(), String> {
+        self.post(&format!("/media/{id}/set?store={store}"), fields).await
     }
 
-    pub async fn unset(&self, id: &str, names: &[&str]) -> Result<(), String> {
-        self.post(&format!("/media/{id}/unset"), json!(names)).await
+    pub async fn unset(&self, store: &str, id: &str, names: &[&str]) -> Result<(), String> {
+        self.post(&format!("/media/{id}/unset?store={store}"), json!(names)).await
     }
 
     async fn post(&self, path: &str, body: Value) -> Result<(), String> {

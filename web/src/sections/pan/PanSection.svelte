@@ -18,7 +18,7 @@
   import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, SEG_BUSY } from './api'
+  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, setOpenStore, SEG_BUSY } from './api'
   import type { Regions } from './api'
   import SegPanel from './SegPanel.svelte'
   import type { Store, IndexState, Images, Health, Videos } from './api'
@@ -196,6 +196,7 @@
   async function openStore(s: Store, wantSet: string | null = null, wantId: string | null = null) {
     clearTimeout(indexTimer)
     current = s
+    setOpenStore(s.id)
     index = null
     loaded = null
     imagesError = null
@@ -720,6 +721,7 @@
       else {
         clearTimeout(indexTimer)
         current = null
+        setOpenStore(null)
         index = null
         loaded = null
         videos = null

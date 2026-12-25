@@ -151,14 +151,15 @@ impl Queue {
                 self.wake.notified().await;
                 continue;
             };
-            let id = key.rsplit_once('/').map(|(_, id)| id).unwrap_or(&key).to_string();
+            // Keys are `org/name/id`, so the store is everything before the last slash.
+            let (store, id) = key.rsplit_once('/').map(|(st, id)| (st.to_string(), id.to_string())).unwrap_or_default();
             let (set, unset) = mark.to_pand();
             let mut r = Ok(());
             if !set.is_empty() {
-                r = pand.set(&id, Value::Object(set)).await;
+                r = pand.set(&store, &id, Value::Object(set)).await;
             }
             if r.is_ok() && !unset.is_empty() {
-                r = pand.unset(&id, &unset).await;
+                r = pand.unset(&store, &id, &unset).await;
             }
             let backoff = {
                 let mut s = self.inner.lock().unwrap();

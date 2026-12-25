@@ -81,18 +81,28 @@ export const getStores = () => json<Store[]>('/api/pan/stores')
 export const getIndex = (store: string) => json<IndexState>(`/api/pan/stores/${store}/index`)
 export const getImages = (store: string, set: string | null) =>
   json<Images>(`/api/pan/stores/${store}/images${set ? `?set=${encodeURIComponent(set)}` : ''}`)
-export const getFacts = (id: string) => json<Facts>(`/api/pan/facts/${id}`)
+/** The store the Pan section has open. An id can live in more than one store
+ *  (an export keeps the ids it copies), and pand refuses a bare id held in
+ *  two, so every media address names the store when it is known. */
+let openStore: string | null = null
+export function setOpenStore(store: string | null) {
+  openStore = store
+}
+const inStore = (store: string | null) => (store ? `?store=${encodeURIComponent(store)}` : '')
+
+export const getFacts = (id: string, store: string | null = openStore) => json<Facts>(`/api/pan/facts/${id}${inStore(store)}`)
 /** An image's facts, asked for once however many parts of the page want
  *  them: the panel and the text overlay show the same image. A failed
  *  answer is not kept. */
 const factsMemo = new Map<string, Promise<Facts>>()
-export function factsOf(id: string): Promise<Facts> {
-  let p = factsMemo.get(id)
+export function factsOf(id: string, store: string | null = openStore): Promise<Facts> {
+  const key = `${store ?? ''}/${id}`
+  let p = factsMemo.get(key)
   if (!p) {
-    p = getFacts(id)
+    p = getFacts(id, store)
     if (factsMemo.size > 500) factsMemo.clear()
-    factsMemo.set(id, p)
-    p.catch(() => factsMemo.get(id) === p && factsMemo.delete(id))
+    factsMemo.set(key, p)
+    p.catch(() => factsMemo.get(key) === p && factsMemo.delete(key))
   }
   return p
 }
@@ -131,7 +141,7 @@ export interface Regions {
 /** Whether pand holds this id as a photo in this store. pand answers 404 for
  *  an id it does not know, and names the store of one it does. */
 export async function hasPhoto(store: string, id: string): Promise<boolean> {
-  const r = await fetch(`/api/pan/facts/${id}`)
+  const r = await fetch(`/api/pan/facts/${id}${inStore(store)}`)
   if (r.status === 404) return false
   if (!r.ok) {
     // A server not yet restarted wraps pand's 404 in a 502; read either.
@@ -190,8 +200,8 @@ export function labelHue(label: string): number {
   return h % 360
 }
 
-export const thumbUrl = (id: string) => `/api/pan/thumb/${id}`
-export const mediaUrl = (id: string) => `/api/pan/media/${id}`
+export const thumbUrl = (id: string, store: string | null = openStore) => `/api/pan/thumb/${id}${inStore(store)}`
+export const mediaUrl = (id: string, store: string | null = openStore) => `/api/pan/media/${id}${inStore(store)}`
 
 /** One video, as the Pan section lists it. Times are Unix seconds. */
 export interface Video {
