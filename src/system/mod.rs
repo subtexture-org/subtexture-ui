@@ -105,6 +105,9 @@ pub struct Row {
     /// The kinds of work it is set up to do (`configuredCapabilities`), when
     /// it says. A kind called for that is not among them is not set up.
     pub configured: Option<Vec<String>>,
+    /// Who writes the daemon's memory, in a line, when it names a writer
+    /// (raveld's `memory_writer`).
+    pub writer: Option<String>,
 }
 
 #[derive(Serialize, Debug, Default, Clone, PartialEq)]
@@ -231,6 +234,28 @@ pub fn read_health(row: &mut Row, v: &Value) {
         row.upstream.push(upstream("render server", a));
     }
     row.upstream.sort_by(|a, b| a.name.cmp(&b.name));
+    row.writer = v.get("memory_writer").and_then(writer_line);
+}
+
+/// raveld's memory writer as one line: `antigravity (gemini-helium-low) via
+/// agy -p, on the subscription, every 10 min`. Parts it does not send are
+/// left out; None when no writer is set.
+fn writer_line(w: &Value) -> Option<String> {
+    let s = |k: &str| w.get(k).and_then(Value::as_str).filter(|x| !x.is_empty());
+    let mut line = s("harness").or(s("model"))?.to_string();
+    if let (Some(_), Some(m)) = (s("harness"), s("model")) {
+        line.push_str(&format!(" ({m})"));
+    }
+    if let Some(v) = s("via") {
+        line.push_str(&format!(" via {v}"));
+    }
+    if let Some(a) = s("account") {
+        line.push_str(&format!(", {a}"));
+    }
+    if let Some(n) = w.get("interval_secs").and_then(Value::as_u64) {
+        line.push_str(&if n % 60 == 0 { format!(", every {} min", n / 60) } else { format!(", every {n} s") });
+    }
+    Some(line)
 }
 
 fn upstream(name: &str, a: &Value) -> Upstream {
@@ -320,6 +345,17 @@ fn activity(a: &Value) -> Activity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_memory_writer_in_one_line() {
+        let w = json!({"harness": "h", "model": "m", "via": "cli -p", "account": "on a plan", "interval_secs": 600});
+        assert_eq!(writer_line(&w).as_deref(), Some("h (m) via cli -p, on a plan, every 10 min"));
+        assert_eq!(writer_line(&json!({"model": "m", "interval_secs": 90})).as_deref(), Some("m, every 90 s"));
+        assert_eq!(writer_line(&json!({})), None);
+        let mut row = Row::default();
+        read_health(&mut row, &json!({"memory_writer": null}));
+        assert_eq!(row.writer, None);
+    }
     use serde_json::json;
 
     #[test]

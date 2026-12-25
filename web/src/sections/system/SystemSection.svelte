@@ -32,6 +32,7 @@
     upstream: { name: string; ok: boolean | null; at: string | null; detail: string | null; status: string | null }[]
     ok: boolean | null
     trouble: string[]
+    writer: string | null
   }
 
   let { active }: SectionProps = $props()
@@ -170,6 +171,7 @@
                 <td></td>
                 <td colspan="8">
                   <div class="dim">{r.url}{r.ms != null ? ` · answered in ${r.ms} ms` : ''}</div>
+                  {#if r.writer}<div class="kind"><span class="kname">memory writer</span>{r.writer}</div>{/if}
                   {#each r.kinds as k (k.kind)}
                     <div class="kind">
                       <span class="kname">{k.kind}</span>
