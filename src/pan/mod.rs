@@ -23,7 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use index::Index;
-use pand::{Pand, valid_id, valid_store};
+use pand::{PAN, Pand, iri, local, valid_id, valid_store};
 use queue::{Mark, Queue};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -145,6 +145,7 @@ pub fn router(state: Arc<PanState>) -> Router {
         .route("/stores/{org}/{store}/marks", post(api_marks))
         .route("/stores/{org}/{store}/rebuild", post(api_rebuild))
         .route("/stores/{org}/{store}/sets-of/{id}", get(api_sets_of))
+        .route("/stores/{org}/{store}/search", post(api_search))
         .route("/stores/{org}/{store}/videos", get(api_videos))
         .route("/stores/{org}/{store}/regions/{id}", get(api_regions))
         .route("/stores/{org}/{store}/poses/{id}", get(api_poses))
@@ -582,6 +583,113 @@ async fn api_images(State(s): S, AxPath((org, store)): AxPath<(String, String)>,
     .into_response()
 }
 
+#[derive(Deserialize)]
+struct SearchBody {
+    /// Words, embedded by pand's text model.
+    text: Option<String>,
+    /// Or an image of this store whose own vector is the query.
+    like: Option<String>,
+    /// Search only inside this set of the store.
+    set: Option<String>,
+    k: Option<usize>,
+}
+
+/// The most hits one search lists.
+const SEARCH_MAX: usize = 1000;
+const SEARCH_DEFAULT: usize = 200;
+
+/// Nothing that could end an IRI or a SPARQL term.
+fn plain_iri_part(s: &str) -> bool {
+    !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || "<>\"{}|^`\\".contains(c))
+}
+
+/// The pand search body for one store: `text` or `like`, held to one set
+/// when asked. Exactly one of text and like.
+fn search_request(store: &str, b: &SearchBody) -> Result<Value, String> {
+    let k = b.k.unwrap_or(SEARCH_DEFAULT).clamp(1, SEARCH_MAX);
+    let mut q = json!({ "store": store, "k": k });
+    match (b.text.as_deref().map(str::trim).filter(|t| !t.is_empty()), b.like.as_deref().filter(|l| !l.is_empty())) {
+        (Some(t), None) if t.chars().count() <= 500 => q["text"] = json!(t),
+        (Some(_), None) => return Err("the words are too long; 500 characters at most".into()),
+        (None, Some(l)) if valid_id(l) => q["like"] = json!(l),
+        (None, Some(l)) => return Err(format!("`{l}` is not an id")),
+        _ => return Err("give text or like, one of them".into()),
+    }
+    if let Some(set) = b.set.as_deref().filter(|x| !x.is_empty()) {
+        if !plain_iri_part(set) {
+            return Err(format!("`{set}` is not a set"));
+        }
+        q["where"] = json!(format!("?s <{PAN}relatedToId> <{}> .", iri(store, "ImageSet", set)));
+    }
+    Ok(q)
+}
+
+/// Pan's vector search over one store, or one set in it, nearest first. The
+/// answer has the same columns as `images`, plus each hit's score, so the
+/// page shows it like a set. Hits the listing does not hold (no date yet)
+/// are counted, not shown.
+async fn api_search(State(s): S, AxPath((org, store)): AxPath<(String, String)>, Json(b): Json<SearchBody>) -> Response {
+    let store = format!("{org}/{store}");
+    if let Err(r) = check_store(&store) {
+        return r;
+    }
+    let ix = {
+        let slots = s.slots.lock().unwrap();
+        slots.get(&store).and_then(|x| x.index.clone())
+    };
+    let Some(ix) = ix else {
+        ensure(&s, &store);
+        return err(StatusCode::SERVICE_UNAVAILABLE, "this store's index is still being built");
+    };
+    if let Some(set) = b.set.as_deref().filter(|x| !x.is_empty()) {
+        if ix.read().unwrap().set_position(set).is_none() {
+            return err(StatusCode::NOT_FOUND, format!("no set `{set}` in store {store}"));
+        }
+    }
+    let q = match search_request(&store, &b) {
+        Ok(q) => q,
+        Err(e) => return err(StatusCode::BAD_REQUEST, e),
+    };
+    let answer = match s.pand.post_json("/search", q).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::BAD_GATEWAY, e),
+    };
+    let hits: Vec<(String, f64)> = answer["hits"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|h| {
+                    let id = h["id"].as_str()?;
+                    let id = id.trim_start_matches('<').trim_end_matches('>');
+                    let id = id.strip_prefix("pan/Image/").or_else(|| local(id, "Image"))?;
+                    Some((id.to_string(), h["score"].as_f64().unwrap_or(0.0)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let ix = ix.read().unwrap();
+    let mut pick = Vec::new();
+    let mut scores = Vec::new();
+    for (id, score) in &hits {
+        if let Some(&p) = ix.pos.get(id) {
+            pick.push(p as usize);
+            scores.push(*score);
+        }
+    }
+    Json(json!({
+        "store": store,
+        "set": b.set,
+        "built": ix.built,
+        "ids": pick.iter().map(|&p| &ix.ids[p]).collect::<Vec<_>>(),
+        "t": pick.iter().map(|&p| ix.t[p]).collect::<Vec<_>>(),
+        "rating": pick.iter().map(|&p| ix.rating[p]).collect::<Vec<_>>(),
+        "flag": pick.iter().map(|&p| ix.flag[p]).collect::<Vec<_>>(),
+        "scores": scores,
+        "unlisted": hits.len() - pick.len(),
+    }))
+    .into_response()
+}
+
 /// Which sets of the store hold this image: the right panel's "Sets", and
 /// how a set is opened on the image already under the cursor.
 async fn api_sets_of(State(s): S, AxPath((org, store, id)): AxPath<(String, String, String)>) -> Response {
@@ -775,6 +883,26 @@ async fn api_facts(State(s): S, AxPath(id): AxPath<String>, Query(q): Query<InSt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn body(text: Option<&str>, like: Option<&str>, set: Option<&str>) -> SearchBody {
+        SearchBody { text: text.map(String::from), like: like.map(String::from), set: set.map(String::from), k: None }
+    }
+
+    #[test]
+    fn a_search_takes_words_or_an_image_and_stays_in_its_set() {
+        let q = search_request("o/s", &body(Some(" a lighthouse "), None, None)).unwrap();
+        assert_eq!(q["text"], "a lighthouse");
+        assert_eq!(q["store"], "o/s");
+        assert_eq!(q["k"], SEARCH_DEFAULT);
+        assert!(q.get("where").is_none());
+        let q = search_request("o/s", &body(None, Some("abc123"), Some("w-set"))).unwrap();
+        assert_eq!(q["like"], "abc123");
+        assert_eq!(q["where"], format!("?s <{PAN}relatedToId> <https://subtexture.org/o/s/pan/ImageSet/w-set> ."));
+        assert!(search_request("o/s", &body(Some("x"), Some("abc"), None)).is_err());
+        assert!(search_request("o/s", &body(Some("  "), None, None)).is_err());
+        assert!(search_request("o/s", &body(None, Some("a b"), None)).is_err());
+        assert!(search_request("o/s", &body(Some("x"), None, Some("a> . ?s ?p ?o"))).is_err());
+    }
 
     #[test]
     fn names_the_store_for_pand_only_when_given_one() {

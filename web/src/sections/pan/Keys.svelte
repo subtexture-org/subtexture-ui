@@ -13,6 +13,8 @@
     [['G', 'Esc'], 'grid'],
     [['R', '\\'], 'a random image'],
     [['⇧R', '⇧\\'], 'back before the last R'],
+    [['/'], 'search by words'],
+    [['L'], 'more like this image'],
     [['⇧↑', '⇧↓'], 'one star more / less'],
     [['1–5', '0'], 'stars / none'],
     [[',', '.'], 'flag toward pick / reject'],

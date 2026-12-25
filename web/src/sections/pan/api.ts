@@ -106,6 +106,20 @@ export function factsOf(id: string, store: string | null = openStore): Promise<F
   }
   return p
 }
+/** A search: words, or an image of the store whose own vector is the query. */
+export type SearchQuery = { text: string } | { like: string }
+/** A search's hits, nearest first, in the columns a set comes in. */
+export interface Found extends Images {
+  scores: number[]
+  /** Hits the listing does not hold yet (no date), left out. */
+  unlisted: number
+}
+export const search = (store: string, q: SearchQuery, set: string | null) =>
+  json<Found>(`/api/pan/stores/${store}/search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...q, set }),
+  })
 /** The sets of the store that hold this image, newest set first. */
 export const getSetsOf = (store: string, id: string) =>
   json<{ id: string; sets: SetInfo[] }>(`/api/pan/stores/${store}/sets-of/${id}`)

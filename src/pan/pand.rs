@@ -215,6 +215,18 @@ impl Pand {
         self.post(&format!("/media/{id}/unset?store={store}"), json!(names)).await
     }
 
+    /// A POST whose answer is read: search.
+    pub async fn post_json(&self, path: &str, body: Value) -> Result<Value, String> {
+        let url = format!("{}/pan{path}", self.base);
+        let r = self.send(|| self.http.post(&url).json(&body)).await.map_err(|e| self.down(e))?;
+        let status = r.status();
+        if status.is_success() {
+            r.json().await.map_err(|e| format!("pand {path}: {e}"))
+        } else {
+            Err(format!("pand {path}: {status}: {}", r.text().await.unwrap_or_default()))
+        }
+    }
+
     async fn post(&self, path: &str, body: Value) -> Result<(), String> {
         let url = format!("{}/pan{path}", self.base);
         let r = self.send(|| self.http.post(&url).json(&body)).await.map_err(|e| self.down(e))?;

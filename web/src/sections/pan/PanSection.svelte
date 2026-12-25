@@ -18,7 +18,9 @@
   import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, setOpenStore, SEG_BUSY } from './api'
+  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, setOpenStore, search, SEG_BUSY } from './api'
+  import type { SearchQuery, Found } from './api'
+  import SearchBar from './SearchBar.svelte'
   import type { Regions } from './api'
   import SegPanel from './SegPanel.svelte'
   import type { Store, IndexState, Images, Health, Videos } from './api'
@@ -62,6 +64,10 @@
   // `loaded` is the whole set; `images` is what the filter lets through,
   // and is what every view and the cursor work on.
   let loaded = $state.raw<Images | null>(null)
+  // A search in force: the grid shows its hits, nearest first, in place of
+  // the set's images. Opening another store or set ends it.
+  let query = $state<SearchQuery | null>(null)
+  let searching = $state(false)
   let filter = $state<Filter>(readFilter())
   const images = $derived(loaded ? applyFilter(loaded, filter) : null)
   let imagesError = $state<string | null>(null)
@@ -197,6 +203,7 @@
     clearTimeout(indexTimer)
     current = s
     setOpenStore(s.id)
+    query = null
     index = null
     loaded = null
     imagesError = null
@@ -410,7 +417,9 @@
     const seq = ++loadSeq
     const from = fetchBegin()
     try {
-      const im = newestFirst(await getImages(store, set))
+      const q = query
+      if (q) searching = true
+      const im = q ? await search(store, q, set) : newestFirst(await getImages(store, set))
       if (seq !== loadSeq) return
       loaded = relay(im, from)
       imagesError = null
@@ -418,8 +427,27 @@
     } catch (e) {
       if (seq === loadSeq) imagesError = (e as Error).message
     } finally {
+      if (seq === loadSeq) searching = false
       fetchEnd()
     }
+  }
+
+  /** Show a search's hits, nearest first, from the top. */
+  function runSearch(q: SearchQuery) {
+    if (!current || kind !== 'photos') return
+    query = q
+    loaded = null
+    mode = 'grid'
+    loadImages()
+  }
+
+  /** Back to the set, on the image the cursor was on. */
+  function clearSearch() {
+    if (!query) return
+    const keepId = images?.ids[cursor] ?? null
+    query = null
+    loaded = null
+    loadImages(keepId)
   }
 
   /** Put the cursor on keepId if it is shown, else on the shown image
@@ -468,8 +496,9 @@
       playing = false
     }
     const keepId = images?.ids[cursor] ?? null
-    const keepT = images?.t[cursor] ?? null
+    const keepT = query ? null : (images?.t[cursor] ?? null)
     set = s
+    query = null
     loaded = null
     loadImages(keepId, keepT)
   }
@@ -645,6 +674,7 @@
     else if (e.key === 'PageUp' && mode === 'grid') move(cursor - cols * 4)
     else if (e.key === 'Enter' || e.key === ' ') mode = mode === 'grid' ? 'loupe' : 'grid'
     else if (e.code === 'KeyE') mode = 'loupe'
+    else if (e.code === 'KeyL' && !adv && images?.ids[cursor]) runSearch({ like: images.ids[cursor] })
     else if (e.code === 'KeyS' && !adv) toggleSeg()
     else if (e.code === 'KeyO' && !adv) togglePose()
     // Shift-T: the words' colours on or off, turning the overlay on if needed.
@@ -846,6 +876,9 @@
       {#if storesReady && !current && who.id}
         <p class="state">{who.id.split('/')[1]} has no Pan store.</p>
       {/if}
+      {#if current && kind === 'photos' && (loaded || query)}
+        <SearchBar {query} {set} found={query && loaded ? loaded.ids.length : null} unlisted={query && loaded ? ((loaded as Found).unlisted ?? 0) : 0} busy={searching} onsearch={runSearch} onclear={clearSearch} />
+      {/if}
       {#if loaded && kind === 'photos'}
         <FilterBar {filter} shown={images?.ids.length ?? 0} total={loaded.ids.length} onchange={setFilter} />
       {/if}
@@ -867,7 +900,7 @@
       {:else if imagesError}
         <p class="state warn">{imagesError}</p>
       {:else if images && images.ids.length === 0}
-        <p class="state">{images.src ? 'no image in this set passes the filter' : 'no images'}</p>
+        <p class="state">{query && !loaded?.ids.length ? 'nothing found' : images.src ? 'no image in this set passes the filter' : 'no images'}</p>
       {:else if images}
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
