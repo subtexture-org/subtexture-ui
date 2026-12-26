@@ -81,7 +81,7 @@
     {:else if facts}
       {#each texts as t (t.k)}
         <Section key={`vtext-${t.k}`} title={t.label}>
-          <p class="text" class:clamped={!opened[t.k] && t.v.length > 400}>{t.v}</p>
+          <p class="text" class:clamped={!opened[t.k] && t.v.length > 400} class:scroll={opened[t.k] && t.v.length > 400}>{t.v}</p>
           {#if t.v.length > 400}
             <button class="more" onclick={() => (opened = { ...opened, [t.k]: !opened[t.k] })}>{opened[t.k] ? 'less' : 'more'}</button>
           {/if}
@@ -155,6 +155,8 @@
   .path { font-size: 0.7rem; }
   .text { margin: 0; font-size: 0.8rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   .clamped { max-height: 9rem; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+  /* An opened long text (a render prompt can run to several KB) scrolls in its own box, so the panel below stays in reach. */
+  .scroll { max-height: 24rem; overflow-y: auto; }
   .more { border: 0; padding: 0; font-size: 0.72rem; text-decoration: underline; background: none; }
   .sets { list-style: none; margin: 0; padding: 0; }
   .head { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--rule); }
