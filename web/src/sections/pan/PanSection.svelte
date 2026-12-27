@@ -350,10 +350,6 @@
     )
     if (advance) vmove(vcursor + 1)
   }
-  function vStepRating(up: boolean) {
-    const r = vhere?.rating ?? 0
-    vapply({ rating: r === 0 ? (up ? 4 : 3) : Math.max(1, Math.min(5, r + (up ? 1 : -1))) }, false)
-  }
   function vStepFlag(toPick: boolean) {
     const f = vhere?.flag ?? 0
     vapply({ flag: toPick ? (f < 0 ? 0 : 1) : f > 0 ? 0 : -1 }, false)
@@ -671,26 +667,18 @@
     return { rating: loaded.rating[j] ?? 0, flag: loaded.flag[j] ?? 0 }
   }
 
-  /** , and . step the flag: , toward pick, . toward reject, through no
-   *  flag on the way. P X U stay for Lightroom hands; these sit together,
-   *  so flagging needs no looking down (per goodlux). */
+  /** Shift-Up and Shift-Down (and , and .) step the flag: up toward pick,
+   *  down toward reject, through no flag on the way. A press never takes a
+   *  flag off in the direction it points, so a quick repeat cannot undo a
+   *  pick: up on a pick stays picked, up on a reject clears it, and a
+   *  second up picks (per goodlux). Stars are the digits now; P X U stay
+   *  for Lightroom hands. */
   function stepFlag(toPick: boolean) {
     const m = marksHere()
     if (!m) return
     apply({ flag: toPick ? (m.flag < 0 ? 0 : 1) : m.flag > 0 ? 0 : -1 }, false)
   }
 
-  /** Shift-Up and Shift-Down step the stars, with 3 as average. Most
-   *  images are average or liked, so each is one press from unrated:
-   *  Shift-Down gives 3, Shift-Up 4. Then one star at a time between 1
-   *  and 5, so 2 and 5 are two presses and 1 is three. Back to unrated
-   *  is 0 (per goodlux). */
-  function stepRating(up: boolean) {
-    const m = marksHere()
-    if (!m) return
-    const r = m.rating === 0 ? (up ? 4 : 3) : Math.max(1, Math.min(5, m.rating + (up ? 1 : -1)))
-    apply({ rating: r }, false)
-  }
 
   let toast = $state<{ kind: 'rating' | 'flag'; rating: number; flag: number; n: number } | null>(null)
 
@@ -747,10 +735,8 @@
       else if (e.code === 'KeyP') vapply({ flag: 1 }, adv)
       else if (e.code === 'KeyX') vapply({ flag: -1 }, adv)
       else if (e.code === 'KeyU') vapply({ flag: 0 }, adv)
-      else if (e.key === 'ArrowUp' && adv) vStepRating(true)
-      else if (e.key === 'ArrowDown' && adv) vStepRating(false)
-      else if (e.code === 'Comma') vStepFlag(true)
-      else if (e.code === 'Period') vStepFlag(false)
+      else if ((e.key === 'ArrowUp' && adv) || e.code === 'Comma') vStepFlag(true)
+      else if ((e.key === 'ArrowDown' && adv) || e.code === 'Period') vStepFlag(false)
       else if (e.key === 'ArrowRight') vmove(vcursor + 1)
       else if (e.key === 'ArrowLeft') vmove(vcursor - 1)
       else if (e.key === 'ArrowDown') vmove(vcursor + (playing ? 1 : vcols))
@@ -776,10 +762,8 @@
     else if (e.code === 'KeyU') apply({ flag: 0 }, adv)
     else if (e.key === 'ArrowRight') move(cursor + 1)
     else if (e.key === 'ArrowLeft') move(cursor - 1)
-    else if (e.key === 'ArrowUp' && adv) stepRating(true)
-    else if (e.key === 'ArrowDown' && adv) stepRating(false)
-    else if (e.code === 'Comma') stepFlag(true)
-    else if (e.code === 'Period') stepFlag(false)
+    else if ((e.key === 'ArrowUp' && adv) || e.code === 'Comma') stepFlag(true)
+    else if ((e.key === 'ArrowDown' && adv) || e.code === 'Period') stepFlag(false)
     else if (e.key === 'ArrowDown') move(cursor + (mode === 'grid' ? cols : 1))
     else if (e.key === 'ArrowUp') move(cursor - (mode === 'grid' ? cols : 1))
     // \ is R for the right hand, by the arrows (per goodlux).
