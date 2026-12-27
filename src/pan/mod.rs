@@ -142,6 +142,7 @@ pub fn router(state: Arc<PanState>) -> Router {
         .route("/stores", get(api_stores))
         .route("/stores/{org}/{store}/index", get(api_index))
         .route("/stores/{org}/{store}/images", get(api_images))
+        .route("/everyone", get(api_everyone))
         .route("/stores/{org}/{store}/marks", post(api_marks))
         .route("/stores/{org}/{store}/rebuild", post(api_rebuild))
         .route("/stores/{org}/{store}/sets-of/{id}", get(api_sets_of))
@@ -544,6 +545,74 @@ async fn api_index(State(s): S, AxPath((org, store)): AxPath<(String, String)>) 
 }
 
 #[derive(Deserialize)]
+struct EveryoneQuery {
+    /// Unix seconds: only images made at or after this. None is all of them.
+    since: Option<i64>,
+}
+
+/// Every store's images in one timeline, oldest first, from `since` on, so
+/// a pass can be made over everyone's pictures at once (per goodlux). Each
+/// image carries its store (`si`, a position in `stores`), because an id is
+/// only an address together with its store, and marks go to that store.
+/// Stores whose index is not read yet are named in `waiting`; asking again
+/// later brings them in.
+async fn api_everyone(State(s): S, Query(q): Query<EveryoneQuery>) -> Response {
+    let list = match s.pand.get("/stores").await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::BAD_GATEWAY, e),
+    };
+    let Some(list) = list.as_array() else {
+        return err(StatusCode::BAD_GATEWAY, "pand's /stores is not a list");
+    };
+    let names: Vec<String> = list
+        .iter()
+        .filter_map(|st| Some(format!("{}/{}", st.get("org")?.as_str()?, st.get("store")?.as_str()?)))
+        .filter(|st| valid_store(st))
+        .collect();
+    let mut ready = Vec::new();
+    let mut waiting = Vec::new();
+    for st in names {
+        ensure(&s, &st);
+        let slots = s.slots.lock().unwrap();
+        match slots.get(&st).and_then(|x| x.index.clone()) {
+            Some(ix) => ready.push(ix),
+            None => waiting.push(st),
+        }
+    }
+    let guards: Vec<_> = ready.iter().map(|ix| ix.read().unwrap()).collect();
+    let parts: Vec<&Index> = guards.iter().map(|g| &**g).collect();
+    let mut out = merge_since(&parts, q.since.unwrap_or(i64::MIN));
+    out["waiting"] = json!(waiting);
+    Json(out).into_response()
+}
+
+/// The images of several indexes made at or after `since`, merged into one
+/// time order, oldest first, in the columns a store's images come in, plus
+/// each image's store. Images made at the same second keep their store's
+/// order.
+fn merge_since(parts: &[&Index], since: i64) -> Value {
+    let mut rows: Vec<(i64, u32, u32)> = Vec::new();
+    for (k, ix) in parts.iter().enumerate() {
+        let start = ix.t.partition_point(|&t| t < since);
+        rows.extend((start..ix.ids.len()).map(|p| (ix.t[p], k as u32, p as u32)));
+    }
+    rows.sort_by_key(|&(t, k, p)| (t, k, p));
+    let at = |&(_, k, p): &(i64, u32, u32)| (parts[k as usize], p as usize);
+    json!({
+        "store": "everyone",
+        "set": null,
+        "built": parts.iter().map(|ix| ix.built.as_str()).min().unwrap_or_default(),
+        "since": if since == i64::MIN { None } else { Some(since) },
+        "stores": parts.iter().map(|ix| &ix.store).collect::<Vec<_>>(),
+        "si": rows.iter().map(|r| r.1).collect::<Vec<_>>(),
+        "ids": rows.iter().map(|r| { let (ix, p) = at(r); &ix.ids[p] }).collect::<Vec<_>>(),
+        "t": rows.iter().map(|r| r.0).collect::<Vec<_>>(),
+        "rating": rows.iter().map(|r| { let (ix, p) = at(r); ix.rating[p] }).collect::<Vec<_>>(),
+        "flag": rows.iter().map(|r| { let (ix, p) = at(r); ix.flag[p] }).collect::<Vec<_>>(),
+    })
+}
+
+#[derive(Deserialize)]
 struct ImagesQuery {
     set: Option<String>,
 }
@@ -886,6 +955,34 @@ mod tests {
 
     fn body(text: Option<&str>, like: Option<&str>, set: Option<&str>) -> SearchBody {
         SearchBody { text: text.map(String::from), like: like.map(String::from), set: set.map(String::from), k: None }
+    }
+
+    fn ix(store: &str, rows: &[(&str, i64, i8)]) -> Index {
+        Index {
+            store: store.into(),
+            ids: rows.iter().map(|r| r.0.into()).collect(),
+            t: rows.iter().map(|r| r.1).collect(),
+            rating: rows.iter().map(|_| 0).collect(),
+            flag: rows.iter().map(|r| r.2).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn everyone_merges_stores_in_time_and_keeps_each_image_store() {
+        let a = ix("o/a", &[("a1", 10, 0), ("a2", 30, 1), ("a3", 50, 0)]);
+        let b = ix("o/b", &[("b1", 20, 0), ("b2", 30, -1), ("b3", 40, 0)]);
+        let all = merge_since(&[&a, &b], i64::MIN);
+        assert_eq!(all["ids"], json!(["a1", "b1", "a2", "b2", "b3", "a3"]));
+        assert_eq!(all["si"], json!([0, 1, 0, 1, 1, 0]));
+        assert_eq!(all["flag"], json!([0, 0, 1, -1, 0, 0]));
+        assert_eq!(all["stores"], json!(["o/a", "o/b"]));
+        assert_eq!(all["since"], Value::Null);
+        let late = merge_since(&[&a, &b], 30);
+        assert_eq!(late["ids"], json!(["a2", "b2", "b3", "a3"]));
+        assert_eq!(late["t"], json!([30, 30, 40, 50]));
+        assert_eq!(late["since"], 30);
+        assert_eq!(merge_since(&[], 0)["ids"], json!([]));
     }
 
     #[test]

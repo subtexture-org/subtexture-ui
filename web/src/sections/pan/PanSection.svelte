@@ -7,6 +7,7 @@
   import { onMount, untrack } from 'svelte'
   import { who } from '../../shared/who.svelte'
   import LeftRail from './LeftRail.svelte'
+  import EveryoneRail from './EveryoneRail.svelte'
   import Grid from './Grid.svelte'
   import Loupe from './Loupe.svelte'
   import MarkToast from './MarkToast.svelte'
@@ -18,12 +19,12 @@
   import Copy from './Copy.svelte'
   import FilterBar from './FilterBar.svelte'
   import { apply as applyFilter, readFilter, writeFilter, type Filter } from './filter'
-  import { getStores, getIndex, getImages, getHealth, getVideos, getRegions, mark, setOpenStore, search, SEG_BUSY } from './api'
+  import { getStores, getIndex, getImages, getEveryone, getHealth, getVideos, getRegions, mark, setOpenStore, setStoresById, where, search, SEG_BUSY } from './api'
   import type { SearchQuery, Found } from './api'
   import SearchBar from './SearchBar.svelte'
   import type { Regions } from './api'
   import SegPanel from './SegPanel.svelte'
-  import type { Store, IndexState, Images, Health, Videos } from './api'
+  import type { Store, IndexState, Images, Health, Videos, Everyone } from './api'
   import { count } from './format'
   import { readHash as readAddress, writeHash as writeAddress } from '../../shared/hash'
   import type { SectionProps } from '../../shared/sections'
@@ -36,6 +37,26 @@
   let current = $state<Store | null>(null)
   let index = $state<IndexState | null>(null)
   let set = $state<string | null>(null)
+
+  // The everyone view: every store's pictures in one timeline, from a time
+  // on, for one pass over all of them (per goodlux). No store is open; each
+  // picture keeps its own, and its marks go there. A store can be left out.
+  const EVERYONE: Store = { id: 'everyone', name: 'everyone', root: '', is_default: false, images: null, captions: null, embeddings: null }
+  const SINCE_KEY = 'subtexture.pan.everyone.since'
+  const HIDDEN_KEY = 'subtexture.pan.everyone.hidden'
+  let everyone = $state(false)
+  let since = $state(localStorage.getItem(SINCE_KEY) ?? '')
+  let hidden = $state<string[]>(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]'))
+  /** The last answer, before stores were left out: the rail counts from it. */
+  let everyoneAll = $state.raw<Everyone | null>(null)
+  const everyoneCounts = $derived.by(() => {
+    if (!everyoneAll) return []
+    const n = everyoneAll.stores.map(() => 0)
+    for (const k of everyoneAll.si) n[k]++
+    return everyoneAll.stores.map((id, k) => ({ id, n: n[k] })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
+  })
+  /** The store a picture lives in, in either view. */
+  const storeOf = (id: string): string | null => (everyone ? where(id) : (current?.id ?? null))
 
   // Videos sit beside photos, not among them: their own list, sets and
   // viewer (per goodlux). A store holds tens, so they are asked of
@@ -189,7 +210,7 @@
   // no image set id starts with @.
   const VIDEOS = '@videos'
   function writeHash() {
-    if (!current) return
+    if (!current || everyone) return
     if (kind === 'videos') writeAddress('pan', [...current.id.split('/'), vset ? `${VIDEOS}:${vset}` : VIDEOS, vhere?.id ?? ''])
     else writeAddress('pan', [...current.id.split('/'), set ?? '', images?.ids[cursor] ?? ''])
   }
@@ -201,6 +222,8 @@
   let indexTimer: ReturnType<typeof setTimeout> | undefined
   async function openStore(s: Store, wantSet: string | null = null, wantId: string | null = null) {
     clearTimeout(indexTimer)
+    everyone = false
+    everyoneAll = null
     current = s
     setOpenStore(s.id)
     query = null
@@ -413,6 +436,7 @@
    *  does not hold it, on the image nearest keepT in time. */
   async function loadImages(keepId: string | null = null, keepT: number | null = null) {
     if (!current) return
+    if (everyone) return loadEveryone(keepId)
     const store = current.id
     const seq = ++loadSeq
     const from = fetchBegin()
@@ -430,6 +454,98 @@
       if (seq === loadSeq) searching = false
       fetchEnd()
     }
+  }
+
+  /** Open the everyone view, or go back to the familiar's own store. */
+  function toggleEveryone() {
+    if (everyone) {
+      const s = stores.find((x) => x.id === who.id)
+      if (s) openStore(s)
+      else {
+        everyone = false
+        current = null
+        loaded = null
+        index = null
+      }
+      return
+    }
+    clearTimeout(indexTimer)
+    everyone = true
+    current = EVERYONE
+    setOpenStore(null)
+    query = null
+    set = null
+    kind = 'photos'
+    videos = null
+    videosError = null
+    playing = false
+    loaded = null
+    imagesError = null
+    cursor = 0
+    mode = 'grid'
+    index = { store: EVERYONE.id, ready: false, building: true, error: null }
+    loadEveryone()
+  }
+
+  /** Ask for everyone's pictures since the chosen time, leave out the
+   *  hidden stores, and ask again while some stores are still being read. */
+  async function loadEveryone(keepId: string | null = null) {
+    clearTimeout(indexTimer)
+    const seq = ++loadSeq
+    const from = fetchBegin()
+    const t = since ? Math.floor(new Date(since).getTime() / 1000) : null
+    try {
+      const all = await getEveryone(Number.isFinite(t) ? t : null)
+      if (seq !== loadSeq || !everyone) return
+      everyoneAll = all
+      const keep = all.stores.map((st) => !hidden.includes(st))
+      const pick: number[] = []
+      for (let i = 0; i < all.ids.length; i++) if (keep[all.si[i]]) pick.push(i)
+      const byId = new Map<string, string>()
+      for (const i of pick) byId.set(all.ids[i], all.stores[all.si[i]])
+      setStoresById(byId)
+      const im: Images = {
+        store: EVERYONE.id,
+        set: null,
+        built: all.built,
+        ids: pick.map((i) => all.ids[i]),
+        t: pick.map((i) => all.t[i]),
+        rating: pick.map((i) => all.rating[i]),
+        flag: pick.map((i) => all.flag[i]),
+        si: pick.map((i) => all.si[i]),
+        stores: all.stores,
+      }
+      loaded = relay(newestFirst(im), from)
+      imagesError = null
+      index = { store: EVERYONE.id, ready: true, building: all.waiting.length > 0, error: null, count: im.ids.length, sets: [] }
+      place(keepId ?? null, null)
+      if (all.waiting.length) indexTimer = setTimeout(() => everyone && loadEveryone(images?.ids[cursor] ?? null), 3000)
+    } catch (e) {
+      if (seq === loadSeq) imagesError = (e as Error).message
+    } finally {
+      fetchEnd()
+    }
+  }
+
+  /** From the everyone view, a set opens in the store of the picture
+   *  under the cursor, the only store its sets belong to. */
+  function openSetOf(id: string | null) {
+    const at = images?.ids[cursor]
+    const st = at ? stores.find((x) => x.id === where(at)) : undefined
+    if (st) openStore(st, id, at ?? null)
+  }
+
+  function setSince(v: string) {
+    since = v
+    localStorage.setItem(SINCE_KEY, v)
+    loaded = null
+    loadEveryone()
+  }
+
+  function toggleHidden(store: string) {
+    hidden = hidden.includes(store) ? hidden.filter((x) => x !== store) : [...hidden, store]
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden))
+    loadEveryone(images?.ids[cursor] ?? null)
   }
 
   /** Show a search's hits, nearest first, from the top. */
@@ -471,7 +587,7 @@
   /** pand sends a set oldest first; the newest images are what you come to
    *  see, so they go at the top. Every column is turned round together. */
   function newestFirst(im: Images): Images {
-    return { ...im, ids: im.ids.reverse(), t: im.t.reverse(), rating: im.rating.reverse(), flag: im.flag.reverse() }
+    return { ...im, ids: im.ids.reverse(), t: im.t.reverse(), rating: im.rating.reverse(), flag: im.flag.reverse(), si: im.si?.reverse() }
   }
 
   /** Index of the time in a newest-first column closest to t. */
@@ -598,7 +714,7 @@
     loaded = { ...loaded, rating, flag }
     remember('photos', id, m)
     toast = { kind: m.flag !== undefined ? 'flag' : 'rating', rating: rating[j], flag: flag[j], n: (toast?.n ?? 0) + 1 }
-    mark(current.id, [id], m).then(
+    mark(storeOf(id) ?? current.id, [id], m).then(
       (r) => {
         markError = null
         if (health) health = { ...health, queue: r.queue }
@@ -702,7 +818,7 @@
     regions = null
     regionsLoading = true
     const t = setTimeout(() => {
-      getRegions(st, id).then(
+      getRegions(storeOf(id) ?? st, id).then(
         (r) => {
           regionCache.set(id, r)
           if (regionCache.size > 200) regionCache.delete(regionCache.keys().next().value!)
@@ -803,7 +919,7 @@
         <span class="setname">{vset ?? 'All videos'}</span>
         {#if vset}<Copy text={vset} type="VideoSet" />{/if}
       {:else}
-        <span class="setname">{set ?? 'All photos'}</span>
+        <span class="setname">{everyone ? 'everyone' : (set ?? 'All photos')}</span>
         {#if set}<Copy text={set} type="ImageSet" store={current.id} />{/if}
       {/if}
     {/if}
@@ -831,6 +947,12 @@
         saved
       {/if}
     </span>
+    <button
+      class="segbtn"
+      class:on={everyone}
+      onclick={toggleEveryone}
+      title={everyone ? "back to one familiar's store" : "every store's pictures in one timeline"}
+    >everyone</button>
     <!-- Always here, so it is never hunted for: not in a panel that moves
          with the image's text or hides with the panel (per goodlux). -->
     <button
@@ -869,14 +991,18 @@
 
     <Edge side="left" />
     <div class="left slot">
-      <LeftRail {current} {index} {set} {health} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
+      {#if everyone}
+        <EveryoneRail stores={everyoneCounts} {hidden} waiting={everyoneAll?.waiting ?? []} {since} onsince={setSince} ontoggle={toggleHidden} />
+      {:else}
+        <LeftRail {current} {index} {set} {health} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
+      {/if}
     </div>
 
     <main>
       {#if storesReady && !current && who.id}
         <p class="state">{who.id.split('/')[1]} has no Pan store.</p>
       {/if}
-      {#if current && kind === 'photos' && (loaded || query)}
+      {#if current && !everyone && kind === 'photos' && (loaded || query)}
         <SearchBar {query} {set} found={query && loaded ? loaded.ids.length : null} unlisted={query && loaded ? ((loaded as Found).unlisted ?? 0) : 0} busy={searching} onsearch={runSearch} onclear={clearSearch} />
       {/if}
       {#if loaded && kind === 'photos'}
@@ -905,7 +1031,7 @@
         {#if mode === 'grid'}
           <Grid {images} {cursor} {size} bind:cols onpick={move} onopen={(i) => (move(i), (mode = 'loupe'))} />
         {:else}
-          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} poseStore={pose ? (current?.id ?? null) : null} onseghover={(l) => (segHover = l)} onsegsolo={(l) => (segOnly = l)} />
+          <Loupe {images} {cursor} {dir} onclose={() => (mode = 'grid')} regions={seg ? regions : null} {segHover} {segOnly} textOpacity={text.on ? text.opacity : null} textColour={text.colour} poseStore={pose && images ? storeOf(images.ids[cursor]) : null} onseghover={(l) => (segHover = l)} onsegsolo={(l) => (segOnly = l)} />
         {/if}
       {:else if current}
         <p class="state">reading {current.name}…</p>
@@ -918,7 +1044,7 @@
       {#if kind === 'videos'}
         <VideoInfo video={vhere} sets={videos?.sets ?? []} {vset} onvset={openVideos} onstill={openStill} />
       {:else}
-        <Inspector store={current?.id ?? null} {images} {cursor} {set} onset={openSet} clips={clipsHere} onclip={openClip}>
+        <Inspector store={images && images.ids[cursor] ? storeOf(images.ids[cursor]) : (current?.id ?? null)} {images} {cursor} {set} onset={everyone ? openSetOf : openSet} clips={clipsHere} onclip={openClip}>
           {#snippet extra()}
             <SegPanel
               on={seg}

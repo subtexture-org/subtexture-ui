@@ -44,6 +44,18 @@ export interface Images {
   rating: number[]
   /** 1 picked, 0 none, -1 rejected. */
   flag: number[]
+  /** Everyone's view only: each image's store, as a position in `stores`. */
+  si?: number[]
+  stores?: string[]
+}
+
+/** Every store's images in one timeline (the everyone view). */
+export interface Everyone extends Images {
+  si: number[]
+  stores: string[]
+  since: number | null
+  /** Stores whose listing is still being read; ask again to bring them in. */
+  waiting: string[]
 }
 
 export interface QueueStatus {
@@ -79,6 +91,8 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 export const getHealth = () => json<Health>('/api/pan/health')
 export const getStores = () => json<Store[]>('/api/pan/stores')
 export const getIndex = (store: string) => json<IndexState>(`/api/pan/stores/${store}/index`)
+export const getEveryone = (since: number | null) =>
+  json<Everyone>(`/api/pan/everyone${since != null ? `?since=${since}` : ''}`)
 export const getImages = (store: string, set: string | null) =>
   json<Images>(`/api/pan/stores/${store}/images${set ? `?set=${encodeURIComponent(set)}` : ''}`)
 /** The store the Pan section has open. An id can live in more than one store
@@ -87,15 +101,25 @@ export const getImages = (store: string, set: string | null) =>
 let openStore: string | null = null
 export function setOpenStore(store: string | null) {
   openStore = store
+  storeById = null
 }
+/** In the everyone view no one store is open: each image's store comes
+ *  from this map, which the view fills from the listing. */
+let storeById: Map<string, string> | null = null
+export function setStoresById(m: Map<string, string> | null) {
+  storeById = m
+}
+/** The store an image is shown from: its own in the everyone view, else
+ *  the open one. */
+export const where = (id: string): string | null => storeById?.get(id) ?? openStore
 const inStore = (store: string | null) => (store ? `?store=${encodeURIComponent(store)}` : '')
 
-export const getFacts = (id: string, store: string | null = openStore) => json<Facts>(`/api/pan/facts/${id}${inStore(store)}`)
+export const getFacts = (id: string, store: string | null = where(id)) => json<Facts>(`/api/pan/facts/${id}${inStore(store)}`)
 /** An image's facts, asked for once however many parts of the page want
  *  them: the panel and the text overlay show the same image. A failed
  *  answer is not kept. */
 const factsMemo = new Map<string, Promise<Facts>>()
-export function factsOf(id: string, store: string | null = openStore): Promise<Facts> {
+export function factsOf(id: string, store: string | null = where(id)): Promise<Facts> {
   const key = `${store ?? ''}/${id}`
   let p = factsMemo.get(key)
   if (!p) {
@@ -214,8 +238,8 @@ export function labelHue(label: string): number {
   return h % 360
 }
 
-export const thumbUrl = (id: string, store: string | null = openStore) => `/api/pan/thumb/${id}${inStore(store)}`
-export const mediaUrl = (id: string, store: string | null = openStore) => `/api/pan/media/${id}${inStore(store)}`
+export const thumbUrl = (id: string, store: string | null = where(id)) => `/api/pan/thumb/${id}${inStore(store)}`
+export const mediaUrl = (id: string, store: string | null = where(id)) => `/api/pan/media/${id}${inStore(store)}`
 
 /** One video, as the Pan section lists it. Times are Unix seconds. */
 export interface Video {

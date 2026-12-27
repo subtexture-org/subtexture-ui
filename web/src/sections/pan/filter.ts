@@ -61,6 +61,7 @@ export function apply(im: Images, f: Filter): View {
     t: src.map((i) => im.t[i]),
     rating: src.map((i) => im.rating[i]),
     flag: src.map((i) => im.flag[i]),
+    si: im.si && src.map((i) => im.si![i]),
     src,
   }
 }
