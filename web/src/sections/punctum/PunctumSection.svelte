@@ -74,7 +74,7 @@
   type Pending = { kind: 'trial' | 'reject'; runId: string; body: Record<string, unknown> }
   let pending = $state<Pending[]>(loadPending())
   /** What was just chosen, drawn over the screen it was chosen on. */
-  let flash = $state.raw<{ kind: 'pick' | 'none' | 'skip' | 'reject'; slot: number | null } | null>(null)
+  let flash = $state.raw<{ kind: 'pick' | 'none' | 'both' | 'reject'; slot: number | null } | null>(null)
   /** The sitting that just ended, for the "saved" line. */
   let lastRun = $state<{ runId: string; axis: string; choices: number; rejects: number; refused: number } | null>(null)
 
@@ -404,7 +404,7 @@
     // Hold this screen just long enough to show the choice. The clock is
     // already stopped, and the next screen's starts only once it is painted.
     t0 = null
-    flash = { kind: outcome === 'selected' ? 'pick' : outcome === 'none' ? 'none' : 'skip', slot: winner }
+    flash = { kind: outcome === 'selected' ? 'pick' : outcome === 'none' ? 'none' : 'both', slot: winner }
     const mine = epoch
     setTimeout(() => {
       if (mine !== epoch) return
@@ -520,12 +520,12 @@
     const k = e.key
     const at = e.timeStamp
     // All four answers sit under one hand: left and right pick, shift with
-    // the same arrow rejects that picture, up cannot choose, down wants
-    // neither. Space and n still work as up and down. punctumd learns from a
-    // neither (a mild dislike of both); it learns nothing from a skip.
+    // the same arrow rejects that picture, up says both answer the question
+    // about equally, down says neither does. Space and n still work as up and
+    // down. punctumd learns from both: a mild like of the two, or a mild dislike.
     const slot = ARROW_SLOT[k]
     let done = true
-    if (!e.shiftKey && (k === 'ArrowUp' || k === ' ')) choose('skipped', null, at)
+    if (!e.shiftKey && (k === 'ArrowUp' || k === ' ')) choose('all', null, at)
     else if (!e.shiftKey && (k === 'ArrowDown' || k === 'n')) choose('none', null, at)
     else if (slot !== undefined) e.shiftKey ? reject(slot) : choose('selected', slot, at)
     else done = false
@@ -701,8 +701,8 @@
       <h2>keys</h2>
       <p><b>pick</b> ← or →, the arrow that points at it</p>
       <p><b>reject</b> shift + that arrow: a misgeneration that should not be in the data. Marks it rejected in Pan; that screen counts for nothing</p>
-      <p><b>can't choose</b> ↑ (or space): the two are too close to call. Nothing is learned from that screen</p>
-      <p><b>neither</b> ↓ (or n): neither answers the question. Counts as a mild dislike of both</p>
+      <p><b>both</b> ↑ (or space): both answer the question about equally, so you can't pick one. Counts as a mild like of both</p>
+      <p><b>neither</b> ↓ (or n): neither answers the question at all. Counts as a mild dislike of both; not for a broken picture, which is shift + its arrow</p>
       <p><b>always</b> esc finish, back here · ? keys, and the clock stops while they show</p>
       <p><b>here</b> 1–{Math.max(axes.length, 1)} the question · enter begin · tab the side panels</p>
     </section>
@@ -769,14 +769,13 @@
           {#if !flash}<span class="hint {i ? 'east' : 'west'}">{LABELS[i]}</span>{/if}
           {#if flash?.kind === 'reject' && chosen}
             <span class="stamp">rejected<small>out of Pan · screen discarded</small></span>
-          {:else if flash && (chosen || flash.kind === 'none')}
+          {:else if flash && (chosen || flash.kind === 'none' || flash.kind === 'both')}
             <span class="mark {flash.kind === 'none' ? 'x' : 'tick'}">{flash.kind === 'none' ? '✕' : '✓'}</span>
           {/if}
         </div>
       {/each}
-      {#if flash?.kind === 'skip'}<span class="mark skip">can't choose</span>{/if}
       {#if !flash}
-        <span class="strip">← → pick &nbsp;·&nbsp; ↑ can't choose &nbsp;·&nbsp; ↓ neither &nbsp;·&nbsp; shift+arrow rejects that one</span>
+        <span class="strip">← → pick &nbsp;·&nbsp; ↑ both &nbsp;·&nbsp; ↓ neither &nbsp;·&nbsp; shift+arrow rejects that one</span>
         <button
           class="meta"
           class:done={copied === 'meta'}
@@ -796,7 +795,7 @@
       <aside class="keys">
         <p class="small">{axisNow?.title ?? axis}: {axisNow?.prompt ?? ''} · the clock is stopped while this is open</p>
         <p><b>← →</b> pick that one <b>shift + ← →</b> reject that one</p>
-        <p><b>↑</b> can't choose <b>↓</b> neither <b>esc</b> finish <b>?</b> hide, then choose</p>
+        <p><b>↑</b> both <b>↓</b> neither <b>esc</b> finish <b>?</b> hide, then choose</p>
         <p class="small">
           recording to {judge}
           {#if pending.length} · {pending.length} waiting to send{/if}
@@ -998,16 +997,6 @@
   }
   .mark.tick { background: #fff; color: #000; }
   .mark.x { background: rgba(0, 0, 0, 0.75); color: #e0604f; border: 3px solid #e0604f; }
-  .mark.skip {
-    position: fixed;
-    width: auto;
-    height: auto;
-    border-radius: 0;
-    padding: 0.4em 1em;
-    background: rgba(0, 0, 0, 0.75);
-    color: #ccc;
-    font: 5vmin/1 var(--display);
-  }
   @keyframes pop {
     from { transform: translate(-50%, -50%) scale(0.7); opacity: 0.4; }
   }
