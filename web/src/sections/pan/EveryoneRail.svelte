@@ -6,16 +6,27 @@
   import { count } from './format'
 
   interface Props {
-    /** Each store with how many of its pictures fall after `since`. */
+    /** Each store with how many of its pictures fall between `since` and `until`. */
     stores: { id: string; n: number }[]
     hidden: string[]
     waiting: string[]
     /** The datetime-local value, local time; empty is from the start. */
     since: string
+    /** The datetime-local value, local time; empty is up to now. A fixed end
+     *  freezes the range while new renders keep arriving. */
+    until: string
     onsince: (v: string) => void
+    onuntil: (v: string) => void
     ontoggle: (store: string) => void
   }
-  let { stores, hidden, waiting, since, onsince, ontoggle }: Props = $props()
+  let { stores, hidden, waiting, since, until, onsince, onuntil, ontoggle }: Props = $props()
+
+  /** Now, as a datetime-local value in local time. */
+  function nowLocal(): string {
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+  }
 </script>
 
 <aside class="rail">
@@ -23,10 +34,20 @@
   <p class="note">Every store's pictures in one timeline, newest first. Marks save to each picture's own store.</p>
 
   <label class="since">
-    <span>made since</span>
+    <span>made from</span>
     <input type="datetime-local" value={since} onchange={(e) => onsince(e.currentTarget.value)} />
   </label>
   {#if since}<button class="clear" onclick={() => onsince('')}>from the start</button>{/if}
+
+  <label class="since until">
+    <span>made until</span>
+    <input type="datetime-local" value={until} onchange={(e) => onuntil(e.currentTarget.value)} />
+  </label>
+  {#if until}
+    <button class="clear" onclick={() => onuntil('')}>up to now</button>
+  {:else}
+    <button class="clear" onclick={() => onuntil(nowLocal())}>freeze at now</button>
+  {/if}
 
   <h2>stores</h2>
   <ul>
@@ -53,6 +74,7 @@
   .since { display: flex; flex-direction: column; gap: 0.25rem; }
   .since span { color: var(--ink-faint); }
   .since input { font: inherit; }
+  .until { margin-top: 0.6rem; }
   .clear { margin-top: 0.3rem; border: 0; padding: 0; background: none; text-decoration: underline; font-size: 0.72rem; }
   ul { list-style: none; margin: 0; padding: 0; }
   li label { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0; cursor: pointer; }

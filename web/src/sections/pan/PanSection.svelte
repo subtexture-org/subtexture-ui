@@ -43,9 +43,11 @@
   // picture keeps its own, and its marks go there. A store can be left out.
   const EVERYONE: Store = { id: 'everyone', name: 'everyone', root: '', is_default: false, images: null, captions: null, embeddings: null }
   const SINCE_KEY = 'subtexture.pan.everyone.since'
+  const UNTIL_KEY = 'subtexture.pan.everyone.until'
   const HIDDEN_KEY = 'subtexture.pan.everyone.hidden'
   let everyone = $state(false)
   let since = $state(localStorage.getItem(SINCE_KEY) ?? '')
+  let until = $state(localStorage.getItem(UNTIL_KEY) ?? '')
   let hidden = $state<string[]>(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]'))
   /** The last answer, before stores were left out: the rail counts from it. */
   let everyoneAll = $state.raw<Everyone | null>(null)
@@ -483,15 +485,20 @@
     loadEveryone()
   }
 
-  /** Ask for everyone's pictures since the chosen time, leave out the
+  /** Ask for everyone's pictures between the chosen times, leave out the
    *  hidden stores, and ask again while some stores are still being read. */
   async function loadEveryone(keepId: string | null = null) {
     clearTimeout(indexTimer)
     const seq = ++loadSeq
     const from = fetchBegin()
-    const t = since ? Math.floor(new Date(since).getTime() / 1000) : null
+    const secs = (v: string, end: boolean) => {
+      if (!v) return null
+      // datetime-local is to the minute: an end includes its whole minute.
+      const t = Math.floor(new Date(v).getTime() / 1000) + (end ? 59 : 0)
+      return Number.isFinite(t) ? t : null
+    }
     try {
-      const all = await getEveryone(Number.isFinite(t) ? t : null)
+      const all = await getEveryone(secs(since, false), secs(until, true))
       if (seq !== loadSeq || !everyone) return
       everyoneAll = all
       const keep = all.stores.map((st) => !hidden.includes(st))
@@ -534,6 +541,13 @@
   function setSince(v: string) {
     since = v
     localStorage.setItem(SINCE_KEY, v)
+    loaded = null
+    loadEveryone()
+  }
+
+  function setUntil(v: string) {
+    until = v
+    localStorage.setItem(UNTIL_KEY, v)
     loaded = null
     loadEveryone()
   }
@@ -976,7 +990,7 @@
     <Edge side="left" />
     <div class="left slot">
       {#if everyone}
-        <EveryoneRail stores={everyoneCounts} {hidden} waiting={everyoneAll?.waiting ?? []} {since} onsince={setSince} ontoggle={toggleHidden} />
+        <EveryoneRail stores={everyoneCounts} {hidden} waiting={everyoneAll?.waiting ?? []} {since} {until} onsince={setSince} onuntil={setUntil} ontoggle={toggleHidden} />
       {:else}
         <LeftRail {current} {index} {set} {health} onset={openSet} {kind} {videos} {videosError} {vset} onvset={(s) => openVideos(s, true)} onfindphoto={findPhoto} onfindvideo={findVideo} />
       {/if}

@@ -546,11 +546,16 @@ async fn api_index(State(s): S, AxPath((org, store)): AxPath<(String, String)>) 
 
 #[derive(Deserialize)]
 struct EveryoneQuery {
-    /// Unix seconds: only images made at or after this. None is all of them.
+    /// Unix seconds: only images made at or after this. None is from the start.
     since: Option<i64>,
+    /// Unix seconds: only images made at or before this. None is up to now.
+    /// A fixed end lets a curation pass work through a frozen range while new
+    /// renders keep arriving (per goodlux).
+    until: Option<i64>,
 }
 
-/// Every store's images in one timeline, oldest first, from `since` on, so
+/// Every store's images in one timeline, oldest first, between `since` and
+/// `until`, so
 /// a pass can be made over everyone's pictures at once (per goodlux). Each
 /// image carries its store (`si`, a position in `stores`), because an id is
 /// only an address together with its store, and marks go to that store.
@@ -581,20 +586,21 @@ async fn api_everyone(State(s): S, Query(q): Query<EveryoneQuery>) -> Response {
     }
     let guards: Vec<_> = ready.iter().map(|ix| ix.read().unwrap()).collect();
     let parts: Vec<&Index> = guards.iter().map(|g| &**g).collect();
-    let mut out = merge_since(&parts, q.since.unwrap_or(i64::MIN));
+    let mut out = merge_range(&parts, q.since.unwrap_or(i64::MIN), q.until.unwrap_or(i64::MAX));
     out["waiting"] = json!(waiting);
     Json(out).into_response()
 }
 
-/// The images of several indexes made at or after `since`, merged into one
-/// time order, oldest first, in the columns a store's images come in, plus
-/// each image's store. Images made at the same second keep their store's
-/// order.
-fn merge_since(parts: &[&Index], since: i64) -> Value {
+/// The images of several indexes made from `since` to `until`, both ends
+/// included, merged into one time order, oldest first, in the columns a
+/// store's images come in, plus each image's store. Images made at the same
+/// second keep their store's order.
+fn merge_range(parts: &[&Index], since: i64, until: i64) -> Value {
     let mut rows: Vec<(i64, u32, u32)> = Vec::new();
     for (k, ix) in parts.iter().enumerate() {
         let start = ix.t.partition_point(|&t| t < since);
-        rows.extend((start..ix.ids.len()).map(|p| (ix.t[p], k as u32, p as u32)));
+        let end = ix.t.partition_point(|&t| t <= until).max(start);
+        rows.extend((start..end).map(|p| (ix.t[p], k as u32, p as u32)));
     }
     rows.sort_by_key(|&(t, k, p)| (t, k, p));
     let at = |&(_, k, p): &(i64, u32, u32)| (parts[k as usize], p as usize);
@@ -603,6 +609,7 @@ fn merge_since(parts: &[&Index], since: i64) -> Value {
         "set": null,
         "built": parts.iter().map(|ix| ix.built.as_str()).min().unwrap_or_default(),
         "since": if since == i64::MIN { None } else { Some(since) },
+        "until": if until == i64::MAX { None } else { Some(until) },
         "stores": parts.iter().map(|ix| &ix.store).collect::<Vec<_>>(),
         "si": rows.iter().map(|r| r.1).collect::<Vec<_>>(),
         "ids": rows.iter().map(|r| { let (ix, p) = at(r); &ix.ids[p] }).collect::<Vec<_>>(),
@@ -972,17 +979,22 @@ mod tests {
     fn everyone_merges_stores_in_time_and_keeps_each_image_store() {
         let a = ix("o/a", &[("a1", 10, 0), ("a2", 30, 1), ("a3", 50, 0)]);
         let b = ix("o/b", &[("b1", 20, 0), ("b2", 30, -1), ("b3", 40, 0)]);
-        let all = merge_since(&[&a, &b], i64::MIN);
+        let all = merge_range(&[&a, &b], i64::MIN, i64::MAX);
         assert_eq!(all["ids"], json!(["a1", "b1", "a2", "b2", "b3", "a3"]));
         assert_eq!(all["si"], json!([0, 1, 0, 1, 1, 0]));
         assert_eq!(all["flag"], json!([0, 0, 1, -1, 0, 0]));
         assert_eq!(all["stores"], json!(["o/a", "o/b"]));
         assert_eq!(all["since"], Value::Null);
-        let late = merge_since(&[&a, &b], 30);
+        let late = merge_range(&[&a, &b], 30, i64::MAX);
         assert_eq!(late["ids"], json!(["a2", "b2", "b3", "a3"]));
         assert_eq!(late["t"], json!([30, 30, 40, 50]));
         assert_eq!(late["since"], 30);
-        assert_eq!(merge_since(&[], 0)["ids"], json!([]));
+        assert_eq!(late["until"], Value::Null);
+        let window = merge_range(&[&a, &b], 20, 40);
+        assert_eq!(window["ids"], json!(["b1", "a2", "b2", "b3"]));
+        assert_eq!(window["until"], 40);
+        assert_eq!(merge_range(&[&a, &b], 45, 30)["ids"], json!([]));
+        assert_eq!(merge_range(&[], 0, i64::MAX)["ids"], json!([]));
     }
 
     #[test]
