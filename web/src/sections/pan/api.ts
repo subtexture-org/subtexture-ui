@@ -54,6 +54,7 @@ export interface Everyone extends Images {
   si: number[]
   stores: string[]
   since: number | null
+  until: number | null
   /** Stores whose listing is still being read; ask again to bring them in. */
   waiting: string[]
 }
@@ -91,8 +92,13 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 export const getHealth = () => json<Health>('/api/pan/health')
 export const getStores = () => json<Store[]>('/api/pan/stores')
 export const getIndex = (store: string) => json<IndexState>(`/api/pan/stores/${store}/index`)
-export const getEveryone = (since: number | null) =>
-  json<Everyone>(`/api/pan/everyone${since != null ? `?since=${since}` : ''}`)
+export const getEveryone = (since: number | null, until: number | null) => {
+  const q = new URLSearchParams()
+  if (since != null) q.set('since', String(since))
+  if (until != null) q.set('until', String(until))
+  const qs = q.toString()
+  return json<Everyone>(`/api/pan/everyone${qs ? `?${qs}` : ''}`)
+}
 export const getImages = (store: string, set: string | null) =>
   json<Images>(`/api/pan/stores/${store}/images${set ? `?set=${encodeURIComponent(set)}` : ''}`)
 /** The store the Pan section has open. An id can live in more than one store
