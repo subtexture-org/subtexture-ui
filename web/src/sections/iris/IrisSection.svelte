@@ -44,28 +44,80 @@
       .sort((a, b) => a.name.localeCompare(b.name)),
   )
   const nodes = $derived(Object.entries(iris?.percept?.nodes ?? {}).map(([id, n]) => ({ id, ...n })))
-  // Every capability iris is set up for, and every kind it was asked for in
-  // the last two hours, whether set up or not.
-  const kinds = $derived.by(() => {
+  // Iris's routes, always in this order, so a route with no calls in two
+  // hours keeps its row (iris leaves it out of byKind) and the lines can be
+  // read down the page. A route iris reports that is not listed here is
+  // added at the end.
+  const ROUTES = [
+    'percept/depth', 'percept/pose', 'percept/embed-8b', 'percept/video-embed', 'percept/vlm',
+    'percept/segment', 'percept/face', 'percept/dino', 'percept/siglip2', 'percept/iqa',
+    'percept/aesthetics', 'percept/ocr', 'gliner2-decide', 'gen/ltx', 'render',
+  ]
+  // Which entry of iris's sidecars serves a route, where the names make it
+  // plain. Depth and pose go to the percept nodes. A route not named here
+  // shows no server rather than a guess.
+  const SERVED_BY: Record<string, string> = {
+    'percept/embed-8b': 'embed8b',
+    'percept/vlm': 'vlm.local',
+    'percept/segment': 'irisd',
+    'percept/face': 'face',
+    'percept/dino': 'dino',
+    'percept/siglip2': 'siglip2',
+    'percept/iqa': 'iqa',
+    'percept/ocr': 'apple_vision',
+    'gliner2-decide': 'gliner',
+  }
+  const NODE_ROUTES = new Set(['percept/depth', 'percept/pose'])
+
+  const routes = $derived.by(() => {
     const by = iris?.last2h?.byKind ?? {}
-    const names = new Set<string>([...configured, ...Object.keys(by)])
-    return [...names]
-      .map((k) => ({ kind: k, a: by[k] as Activity | undefined, setUp: setUp(k) }))
-      .sort((x, y) => total(y.a) - total(x.a) || x.kind.localeCompare(y.kind))
+    const extra = Object.keys(by).filter((k) => !ROUTES.includes(k)).sort()
+    return [...ROUTES, ...extra].map((k) => ({ kind: k, a: by[k] as Activity | undefined, setUp: setUp(k), at: servedBy(k) }))
   })
 
-  // A kind is set up when iris names it exactly, or names what it starts
+  // Where a route's work goes, and whether that answers.
+  function servedBy(kind: string): { name: string; where: string; up: boolean | undefined } | null {
+    if (NODE_ROUTES.has(kind)) {
+      if (!nodes.length) return null
+      return { name: 'percept node', where: nodes.map((n) => where(n.url)).join(', '), up: nodes.some((n) => n.online && n.ready) }
+    }
+    const name = SERVED_BY[kind]
+    const sc = name ? iris?.sidecars?.[name] : undefined
+    if (!name || !sc) return null
+    return { name, where: where(sc.url), up: sc.enabled === false ? undefined : sc.up }
+  }
+
+  // A route is set up when iris names it exactly, or names what it starts
   // with: gen covers every gen/<kind>.
   function setUp(kind: string): boolean {
     return [...configured].some((c) => kind === c || kind.startsWith(c + '/'))
   }
-  const busy = $derived(kinds.filter((k) => total(k.a) > 0))
-  // A name that only covers other kinds (gen, for gen/ltx) is quiet only
-  // when every kind it covers is.
-  const idle = $derived(
-    kinds.filter((k) => total(k.a) === 0 && !busy.some((b) => b.kind.startsWith(k.kind + '/'))),
+
+  // The window every line shares, from the top-level last2h.
+  const span = $derived.by(() => {
+    const l = iris?.last2h
+    const n = l?.processedBuckets?.length ?? 24
+    return { n, secs: l?.bucketSeconds ?? 300, start: l?.bucketStartEpoch ?? null }
+  })
+  // The scale for the bars: the busiest single bucket of any route, so a
+  // tall line means many calls, and lines compare down the page.
+  const peak = $derived(
+    Math.max(1, ...routes.map((r) => Math.max(0, ...(r.a?.processedBuckets ?? []).map((p, i) => p + (r.a?.failedBuckets?.[i] ?? 0))))),
   )
-  const total = (a?: Activity) => (a?.processed ?? 0) + (a?.failed ?? 0)
+  const W = 168
+  const H = 20
+  function bars(a: Activity | undefined) {
+    const n = span.n
+    const w = W / n
+    return Array.from({ length: n }, (_, i) => {
+      const p = a?.processedBuckets?.[i] ?? 0
+      const f = a?.failedBuckets?.[i] ?? 0
+      const t = span.start == null ? '' : new Date((span.start + i * span.secs) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      // Any call at all gets at least a sliver, so a lone failure shows.
+      const h = (c: number) => (c ? Math.max((c / peak) * H, 2) : 0)
+      return { x: i * w, w: Math.max(w - 1, 1), p: h(p), f: h(f), tip: `${t}  ${p} worked${f ? `, ${f} failed` : ''}` }
+    })
+  }
   const num = (x?: number) => (x ?? 0).toLocaleString()
   const secs = (ms?: number) => (ms == null ? '' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
   const age = (s?: number) => (s == null ? '' : s < 90 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)}m ago`)
@@ -193,28 +245,42 @@
 
       <section class="wide">
         <h2>
-          Capabilities
+          Endpoints
           <span class="sub">
             last 2 h: {num(iris.last2h?.processed)} worked, {num(iris.last2h?.failed)} failed{iris.last2h?.p95Ms ? ` · p95 ${secs(iris.last2h.p95Ms)}` : ''}
           </span>
         </h2>
         <table>
-          <thead><tr><th>kind</th><th>set up</th><th class="num">worked</th><th class="num">failed</th><th class="num">mean</th></tr></thead>
+          <thead>
+            <tr><th>route</th><th>served by</th><th>calls every {Math.round(span.secs / 60)} min, 2 h</th><th class="num">worked</th><th class="num">failed</th><th class="num">mean</th></tr>
+          </thead>
           <tbody>
-            {#each busy as k}
-              <tr>
-                <td class="name">{k.kind}</td>
-                <td class:dim={k.setUp}>{k.setUp ? 'yes' : 'not set up'}</td>
-                <td class="num">{k.a ? num(k.a.processed) : ''}</td>
-                <td class="num" class:bad={!!k.a?.failed && k.setUp}>{k.a?.failed ? num(k.a.failed) : ''}</td>
-                <td class="num dim">{k.a ? secs(k.a.meanMs) : ''}</td>
+            {#each routes as r (r.kind)}
+              <tr class:quiet={!r.a}>
+                <td class="name">{r.kind}{#if !r.setUp}<span class="dim"> · not set up</span>{/if}</td>
+                <td>
+                  {#if r.at}
+                    <span class="dot" class:live={r.at.up === true} class:dead={r.at.up === false}></span>{r.at.name}<span class="dim"> · {r.at.where}</span>
+                  {/if}
+                </td>
+                <td>
+                  <svg class="spark" viewBox="0 0 {W} {H}" width={W} height={H} aria-label="{r.kind}: calls in each five minutes of the last two hours">
+                    <line x1="0" y1={H - 0.5} x2={W} y2={H - 0.5} class="base" />
+                    {#each bars(r.a) as b}
+                      <rect x={b.x} y={0} width={b.w} height={H} class="hit"><title>{b.tip}</title></rect>
+                      <rect x={b.x} y={H - b.p - b.f} width={b.w} height={b.p} class="p" />
+                      <rect x={b.x} y={H - b.f} width={b.w} height={b.f} class="f" />
+                    {/each}
+                  </svg>
+                </td>
+                <td class="num">{r.a ? num(r.a.processed) : ''}</td>
+                <td class="num" class:bad={!!r.a?.failed}>{r.a?.failed ? num(r.a.failed) : ''}</td>
+                <td class="num dim">{r.a ? secs(r.a.meanMs) : ''}</td>
               </tr>
             {/each}
           </tbody>
         </table>
-        {#if idle.length}
-          <p class="meta idle">No calls in 2 h: {idle.map((k) => k.kind + (k.setUp ? '' : ' (not set up)')).join(', ')}</p>
-        {/if}
+        <p class="meta idle">Grey is calls that worked, red calls that failed, oldest on the left; every line uses the same scale, so heights compare down the page. Hover a bar for its time and counts. A flat line is a route with no calls in two hours.</p>
       </section>
 
       <section class="wide">
@@ -292,4 +358,11 @@
   .pending { margin-left: 0.4rem; color: var(--warn); }
   .wait { color: var(--warn); }
   .idle { margin-top: 0.5rem; white-space: normal; max-width: 48rem; }
+  tr.quiet .name { color: var(--ink-faint); }
+  .spark { display: block; }
+  .spark .base { stroke: var(--rule); stroke-width: 1; }
+  .spark .hit { fill: transparent; }
+  .spark .hit:hover { fill: var(--paper-tint); }
+  .spark .p { fill: var(--ink-soft); pointer-events: none; }
+  .spark .f { fill: var(--dead); pointer-events: none; }
 </style>

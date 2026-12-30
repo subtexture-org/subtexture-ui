@@ -43,6 +43,12 @@ export interface Activity {
   processed?: number
   failed?: number
   meanMs?: number
+  /** Calls that worked and calls that failed, one count per bucket of
+   *  bucketSeconds, oldest first, starting at bucketStartEpoch. */
+  processedBuckets?: number[]
+  failedBuckets?: number[]
+  bucketSeconds?: number
+  bucketStartEpoch?: number
 }
 
 export interface Health {
