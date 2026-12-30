@@ -10,6 +10,7 @@
 //! This file is the shell: it mounts each section under `/api/<section>`,
 //! says which daemons answer, and serves the page.
 
+mod arke;
 mod gitlex;
 mod horae;
 mod iris;
@@ -89,6 +90,7 @@ struct Args {
 }
 
 struct Shell {
+    arke: Arc<arke::ArkeState>,
     pan: Arc<pan::PanState>,
     ravel: Arc<ravel::RavelState>,
     gitlex: Arc<gitlex::GitlexState>,
@@ -132,6 +134,7 @@ async fn main() {
     // (shared/identity.rs).
     let identity = Arc::new(shared::identity::ServiceToken::from_git_lex());
     let shell = Arc::new(Shell {
+        arke: arke::ArkeState::start(&arke, Arc::clone(&identity)),
         pan: pan::PanState::start(&pand, data.join("pan"), Arc::clone(&identity)),
         ravel: ravel::RavelState::start(&raveld, Arc::clone(&identity)),
         gitlex: gitlex::GitlexState::start(&gitlexd, data.join("gitlex"), Arc::clone(&identity)),
@@ -165,6 +168,7 @@ async fn main() {
         .nest("/api/horae", horae::router(Arc::clone(&shell.horae)))
         .nest("/api/iris", iris::router(Arc::clone(&shell.iris)))
         .nest("/api/punctum", punctum::router(Arc::clone(&shell.punctum)))
+        .nest("/api/arke", arke::router(Arc::clone(&shell.arke)))
         .nest("/api/system", system::router(Arc::clone(&shell.system)))
         .nest("/api/who", who::router(Arc::clone(&shell.who)));
 
