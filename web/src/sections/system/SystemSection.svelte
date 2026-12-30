@@ -5,6 +5,7 @@
   // was a failure. Asked every 10 seconds while the section is on screen.
   import { onMount } from 'svelte'
   import type { SectionProps } from '../../shared/sections'
+  import Machines from './Machines.svelte'
 
   interface Activity {
     worked: number
@@ -115,6 +116,7 @@
   </header>
 
   <main>
+    <Machines {active} />
     {#if error && !rows}
       <p class="state">subtexture-ui's own server is not answering: {error}</p>
     {:else if !rows}
